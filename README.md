@@ -1,79 +1,55 @@
 # Orbit Rescue
 
-A single-file, no-build pixel-art orbital rescue game. Nudge meteors away from Earth, or smash them into each other for deflects.
+Defend Earth through endless waves of asteroids in a pixel-art orbital physics game. A small push can turn an impact into a near miss. A well-aimed collision can save two asteroids with one shot.
 
-**Play it now:** https://orbit-rescue.vercel.app  
-**Source:** https://github.com/jeswintom22/Orbit-Rescue
+[Play the published version](https://orbit-rescue.vercel.app) · [Source](https://github.com/jeswintom22/Orbit-Rescue)
 
-![Game screenshot](screenshot.png)
+![Orbit Rescue title screen](screenshot.png)
 
-## How to play
+## Play
 
-1. **Click** a rock to lock your satellite onto it.
-2. **Drag** to aim and set thrust strength.
-3. **Release** to fire a one-time nudge.
+Open `index.html` in a modern browser. For a local web server, run `python -m http.server 4173 --bind 127.0.0.1` from this directory and visit [localhost](http://127.0.0.1:4173/).
 
-While you aim, time slows down and a dotted prediction line shows where the rock will go. Hit other rocks to deflect threats away from Earth.
+- Choose **How to play → Practice shot** to try a collision with no time pressure. Drag from the marked asteroid toward the other one until the preview says **Both safe**, then release. Practice doesn't affect scores.
+- Choose **Start game** to begin. When the red threats clear, recover 32 fuel and face the next wave after a short break. Waves grow to seven new asteroids. At wave boundaries, older non-threatening rocks are retired as needed to keep the active field at 16 rocks.
+- Hold an asteroid to slow time. Drag in the direction you want to push, then release. A full push costs 25 of your 100 fuel. Small nudges early in an orbit can save fuel.
+- A red dotted arc warns of an impact if nothing interferes. Amber means a close pass. Green means safe within the forecast. While aiming, cyan dots show the initial path and gold dots show the first asteroid you hit. The forecast simulates the current rocks and their subsequent collisions. New waves can change the outcome.
+- Press **Esc** to cancel a drag. Press **P**, press **Esc** when idle, or tap pause to pause and resume. Switching tabs pauses the game.
+- The run ends when the hull reaches zero or you choose **Pause → End run**. Both routes bank the points earned in that run. Practice is unscored.
 
-## Controls
+## Points and upgrades
 
-| Action | Mouse / Touch |
-|--------|---------------|
-| Lock on rock | Click a meteor |
-| Aim nudge | Drag from the rock |
-| Fire | Release |
-| Start / restart | Enter or on-screen buttons |
+Earn 10 points per wave cleared, 5 per threat you turn into a miss, and 10 extra when a player-driven collision deflects a threat. Each rock pays each reward at most once. Spending points leaves the high score intact. Choose **Best score** to see your top five runs.
 
-## Win & lose
+Open **Shop** on the title screen or after a run. Purchases equip automatically. Points and upgrades are saved on this device in the current browser for this site. Clearing site data resets them.
 
-- **Win:** Earth survives 60 seconds with 2 or fewer threats remaining.
-- **Lose:** Earth's hull reaches 0, or more than 2 threats remain when time runs out.
+| Upgrade | Effect | Level costs |
+| --- | --- | --- |
+| Arc cannon | Press **1** or tap **Arc** to push the nearest threat sideways | 25 / 55 / 100 |
+| Shockwave | Press **2** or tap **Pulse** to push all threats outward | 45 / 90 / 150 |
+| Fuel scoop | Recover 8 extra fuel per level after each wave | 20 / 45 / 80 |
+| Hull armor | Reduce impact damage by 10% per level | 30 / 60 / 110 |
 
-## Scoring
+Each weapon starts with one charge per purchased level and regains one charge every three cleared waves, up to its capacity. Weapon shots cost no fuel. They change velocity, so gravity and asteroid collisions continue to affect the result.
 
-```
-Score = saved rocks × remaining hull × remaining fuel bonus
-```
+## Deploy on Vercel
 
-The best run is saved locally. Bonus points for rock-on-rock deflects.
+This is a static site. All art, sound generation, code and fonts run locally in the browser. There are no dependencies to install, server functions, databases, environment variables or API keys.
 
-## Features
+1. Import the repository into Vercel or use the existing linked project.
+2. Use the repository root, select **Other** as the framework preset, leave the build command empty and serve the root (`.`) as the output directory.
+3. Deploy. Check that the title art loads and the practice shot works on the deployment URL.
 
-- Simplified inverse-square orbital physics
-- Pixel-art framebuffer rendering (3× scale, dithered sprites)
-- Earth with day/night cycle, city lights, atmosphere, and impact craters
-- Rock-on-rock collisions with aim preview
-- Slow-motion aiming
-- Wave progression every 15 seconds
-- Web Audio sound effects and ambient drone
-- Local high-score table
-- Loading / menu page
+Vercel documents [static HTML deployments](https://vercel.com/docs/builds/configure-a-build) and [Hobby plan limits](https://vercel.com/docs/plans/hobby). The free Hobby plan is for [personal or non-commercial use](https://vercel.com/legal/terms).
 
-## Tech
+## Development
 
-- Plain HTML5 Canvas 2D + JavaScript
-- `requestAnimationFrame` game loop
-- Fixed-step physics at 120 Hz
-- No libraries, no build step
-- `localStorage` for high scores
+- `physics.js` contains the fixed 120 Hz gravity integration, asteroid contacts, fuel limits and trajectory prediction.
+- `game.js` handles waves, impacts, deflections and score storage. The original `orbitRescueScores` and `orbitRescueBest` keys are retained.
+- `progression.js` handles points, upgrades, weapons and resupply. Progress is stored under `orbitRescueProgress`.
+- `renderer.js` draws the starfield, rotating Earth, asteroids, satellite and flight paths on a pixel framebuffer.
+- `ui.js` handles menus, mouse and touch targeting, the frame loop and practice. `audio.js` synthesizes sound with Web Audio.
 
-## Run locally
+Run the simulation checks with `node --test` on Node.js 20 or newer. Node is only needed for tests.
 
-Just open `index.html` in any modern browser. No server required.
-
-```bash
-# Or serve it from any static server:
-npx serve .
-```
-
-## Deployment
-
-The project is connected to Vercel and auto-deploys on every push to `main`.
-
-```bash
-git push origin main
-```
-
----
-
-Built with Devin.
+The bundled Press Start 2P typeface is distributed under the [SIL Open Font License](assets/OFL.txt).

@@ -1,0 +1,48 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const vm = require('node:vm');
+
+// Run the browser scripts together without a renderer. At each wave, place
+// the new rocks into stable circular orbits to isolate the survival loop.
+test('waves continue beyond one minute and keep a bounded active field', () => {
+  const context = vm.createContext({
+    assert, locked: null, clock: 0, C: {}, css: () => '', sfxChime() {},
+    endGame() { assert.fail('A healthy run ended'); },
+  });
+  for (const file of ['physics.js', 'progression.js', 'game.js']) {
+    vm.runInContext(readFileSync(join(__dirname, '..', file), 'utf8'), context);
+  }
+  vm.runInContext(`
+    Object.assign(game, {
+      t: 0, hull: 100, fuel: 0, flash: 0, shake: 0, cleared: 0,
+      levels: readProgress(null).levels, ammo: { cannon: 0, pulse: 0 }
+    });
+    satellite = makeSatellite();
+    spawnWave(0);
+    let lastWave = 0;
+    for (let i = 0; i < 65 * 120; i++) {
+      if (game.wave !== lastWave) {
+        lastWave = game.wave;
+        assert.ok(debris.length <= 16);
+        debris.forEach((d, j) => {
+          const angle = j * TAU / debris.length;
+          Object.assign(d, {
+            x: 300 * Math.cos(angle), y: 300 * Math.sin(angle),
+            vx: -Math.sqrt(G / 300) * Math.sin(angle), vy: Math.sqrt(G / 300) * Math.cos(angle),
+            dangerChecked: false, wasGreen: true
+          });
+        });
+      }
+      update(DT);
+    }
+    assert.ok(game.t > 60);
+    assert.ok(game.wave > 30);
+    assert.equal(game.cleared, game.wave);
+    assert.equal(game.fuel, 100);
+    assert.equal(game.hull, 100);
+  `, context);
+});
