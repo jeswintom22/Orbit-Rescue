@@ -2,7 +2,7 @@
 
 Start on Earth and unlock five more planets as you defend them through endless waves of asteroids. A small push can turn an impact into a near miss. A well-aimed collision can save two asteroids with one shot.
 
-[Play the published version](https://orbit-rescue.vercel.app) · [Source](https://github.com/jeswintom22/Orbit-Rescue)
+[Play the published version](https://orbit-rescue.vercel.app) · [Source](https://github.com/jeswintom22/Orbit-Rescue) · [Licensing and commercial enquiries](#license-and-commercial-use)
 
 ![Orbit Rescue title screen](screenshot.png)
 
@@ -72,4 +72,12 @@ Vercel documents [static HTML deployments](https://vercel.com/docs/builds/config
 
 Run the simulation checks with `node --test` on Node.js 20 or newer. Node is only needed for tests.
 
-The bundled Press Start 2P typeface is distributed under the [SIL Open Font License](assets/OFL.txt).
+## License and commercial use
+
+Orbit Rescue is free to play. Individuals can also study the code, make their own versions, and host or share them for noncommercial purposes. The same permission covers noncommercial activities such as a nonprofit school's coding class. If you share a copy, include its license and credits and identify any changes you made. See the [full license](LICENSE).
+
+**For businesses and commercial projects**, request a paid license before using the game, even if players will have free access. This includes an ad-supported games portal, a company promotion, an internal company deployment, or a version made for a paying client. Copyright in the original game stays with **jeswintom22**.
+
+To discuss pricing, open a [commercial licensing enquiry on GitHub](https://github.com/jeswintom22/Orbit-Rescue/issues/new?title=Commercial%20license%20enquiry). Briefly describe where the game will run and how you plan to use it. Keep private business details out of the public issue. The owner and buyer agree on scope and price in writing before commercial use begins.
+
+The bundled Press Start 2P typeface has its own copyright notice and terms under the [SIL Open Font License 1.1](assets/OFL.txt).
