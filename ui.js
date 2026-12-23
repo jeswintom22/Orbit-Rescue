@@ -1,5 +1,7 @@
 'use strict';
 
+const titleScene = createTitleScene($('space'));
+
 // Nine-row pixel lettering with separate face, bevel and extruded shadow layers.
 function titleArt() {
   const logo = $('logo').getContext('2d');
@@ -38,15 +40,6 @@ function titleArt() {
   }
   word('ORBIT', 1, 9, 10, ['#fff','#fafdff','#d6f5ff','#a2e1ff','#4687dc','#303780']);
   word('RESCUE', 109, 8, 9, ['#fff8b1','#ffe666','#ffc234','#ff9328','#e0552b','#812645']);
-  const rng = mulberry32(831);
-  for (let i = 0; i < 85; i++) {
-    const star = document.createElement('i');
-    star.style.left = rng() * 100 + '%';
-    star.style.top = rng() * 100 + '%';
-    star.style.animationDelay = -rng() * 3 + 's';
-    if (i % 8 === 0) star.className = 'glint';
-    $('stars').append(star);
-  }
 }
 
 let muted = false;
@@ -128,6 +121,55 @@ $('shop').onclick = $('reportShop').onclick = openShop;
 $('cannon').onclick = () => fireWeapon('cannon');
 $('pulse').onclick = () => fireWeapon('pulse');
 
+function nextMilestone() {
+  const next = planets.find(p => p.threshold > profile.lifetime);
+  return next ? (next.threshold - profile.lifetime) + ' pts to ' + next.name : 'All planets unlocked';
+}
+function updatePlanetLabel() {
+  $('activePlanet').textContent = profile.planet;
+  planetPreview($('activeGlobe'), profile.planet);
+  titleScene.select(profile.planet);
+}
+function refreshPlanets() {
+  const next = planets.find(p => p.threshold > profile.lifetime);
+  $('lifetime').textContent = profile.lifetime + ' lifetime pts';
+  $('unlockMeter').max = (next || planets[planets.length - 1]).threshold;
+  $('unlockMeter').value = profile.lifetime;
+  $('nextPlanet').textContent = nextMilestone();
+  for (const { name, threshold } of planets) {
+    const button = $('choose' + name);
+    const selected = profile.planet === name;
+    button.disabled = profile.lifetime < threshold;
+    button.setAttribute('aria-pressed', selected);
+    button.querySelector('small').textContent = button.disabled ? threshold + ' pts' : selected ? 'Selected' : 'Select';
+    button.setAttribute('aria-label', button.disabled ? name + ', unlock at ' + threshold + ' lifetime points' : name);
+  }
+  $('confirm').textContent = 'Defend ' + profile.planet;
+}
+function openPlanets() {
+  if (persistent) profile = loadProfile();
+  showPanel('worlds', 'Choose planet', 'Start game', startGame);
+  refreshPlanets();
+}
+$('planets').onclick = $('reportPlanets').onclick = openPlanets;
+makeEarthMap();
+for (const { name } of planets) {
+  const button = document.createElement('button');
+  button.id = 'choose' + name;
+  button.innerHTML = '<canvas width="84" height="50" aria-hidden="true"></canvas>' + name + '<small></small>';
+  planetPreview(button.querySelector('canvas'), name);
+  button.onclick = () => {
+    if (persistent) profile = loadProfile();
+    if (selectPlanet(profile, name)) {
+      saveProfile();
+      updatePlanetLabel();
+      sfxUi();
+    }
+    refreshPlanets();
+  };
+  $('worldList').append(button);
+}
+
 const panel = $('panel');
 const padded = n => String(n).padStart(6, '0');
 function showPanel(section, title, label, action) {
@@ -139,7 +181,7 @@ function showPanel(section, title, label, action) {
   $('practice').hidden = section !== 'instructions';
   $('reportShop').hidden = section !== 'report';
   $('back').textContent = section === 'paused' && !game.practice ? 'End run' : 'Main menu';
-  panel.classList.toggle('shopping', section === 'store');
+  panel.classList.toggle('shopping', section === 'store' || section === 'worlds');
   if (!panel.open) panel.showModal();
   $('confirm').focus({ preventScroll: true });
   panel.scrollTop = 0;
@@ -159,7 +201,9 @@ function home(visible) {
   panel.close();
   $('tools').hidden = $('home').hidden = !visible;
   $('mission').hidden = visible;
+  titleScene.show(visible);
   if (visible) {
+    updatePlanetLabel();
     $('best').textContent = padded(loadScores()[0] || 0);
     $('wallet').textContent = profile.points + ' pts';
   }
@@ -177,7 +221,7 @@ function begin(practice) {
   home(false);
   initAudio();
   sfxUi();
-  if (!bg) { makeStars(); makeNebula(); makeEarthMap(); }
+  if (!bg) { makeStars(); makeNebula(); }
   resetEarth();
   debris = practice ? practicePair() : [];
   particles = [];
@@ -186,11 +230,12 @@ function begin(practice) {
   if (persistent) profile = loadProfile();
   const levels = practice ? readProgress(null).levels : { ...profile.levels };
   Object.assign(game, {
-    state: 'play', practice, t: 0, hull: HULL_MAX, fuel: FUEL_MAX,
+    state: 'play', practice, planet: profile.planet, t: 0, hull: HULL_MAX, fuel: FUEL_MAX,
     levels, ammo: { cannon: levels.cannon, pulse: levels.pulse },
     diverted: 0, strikes: 0, wave: 0, cleared: 0, waveFlash: 0, breakLeft: null,
     timeScale: 1, shake: 0, flash: 0, acc: 0, _emberT: 0,
   });
+  $('mission').setAttribute('aria-label', 'Defend ' + game.planet);
   resize();
   if (!practice) spawnWave(0);
   hud();
@@ -209,7 +254,10 @@ function endGame() {
   game.state = 'report';
   const score = runPoints(game);
   if (persistent) profile = loadProfile();
-  profile.points += score;
+  const unlocked = bankPoints(profile, score);
+  $('unlocked').textContent = unlocked.length ? 'Unlocked ' + unlocked.map(p => p.name).join(', ') : 'Planets';
+  $('progressText').textContent = profile.lifetime + ' lifetime pts / ' + nextMilestone();
+  $('reportPlanets').classList.toggle('new', unlocked.length > 0);
   saveProfile();
   const { best, isNew } = saveScore(score);
   $('points').textContent = '+' + score + ' PTS';
@@ -218,8 +266,9 @@ function endGame() {
   $('diverted').textContent = game.diverted;
   $('deflects').textContent = game.strikes;
   $('banked').textContent = profile.points + ' PTS';
-  showPanel('report', game.hull <= 0 ? 'Earth lost' : 'Run complete', 'Play again', startGame);
-  if (game.hull <= 0) sfxLose();
+  showPanel('report', game.hull <= 0 ? game.planet + ' lost' : 'Run complete', 'Play again', startGame);
+  if (unlocked.length) sfxWin();
+  else if (game.hull <= 0) sfxLose();
 }
 function pause() {
   if (game.state !== 'play') return;
@@ -347,7 +396,7 @@ function display(id, value) {
 function hud() {
   const threats = debris.filter(d => d.danger === 'red').length;
   display('wave', game.practice ? '1 shot' : 'Wave ' + game.wave);
-  display('earned', game.practice ? 'Practice' : runPoints(game) + ' pts');
+  display('earned', game.practice ? 'Practice' : game.planet + ' / ' + runPoints(game) + ' pts');
   for (const id of ['cannon', 'pulse']) {
     $(id).hidden = !game.levels[id];
     $(id).disabled = !!locked || !threats || !game.ammo[id];

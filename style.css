@@ -31,18 +31,8 @@ button {
 button:focus-visible { outline: 3px solid white; outline-offset: 4px }
 svg { width: 1.35em; height: 1.35em; fill: currentColor; shape-rendering: crispEdges; pointer-events: none }
 .symbols { position: absolute; width: 0; height: 0 }
-#home, #mission, .scene, #stars { position: absolute; inset: 0; overflow: hidden }
-.scene {
-  background: url("assets/orbit.png") center center / cover no-repeat;
-  image-rendering: pixelated;
-}
-#stars i {
-  position: absolute; width: 3px; height: 3px;
-  color: #c5e3ff; background: currentColor;
-  animation: flicker 3s infinite steps(5);
-}
-#stars .glint { box-shadow: 0 -3px, 0 3px, 3px 0, -3px 0, 0 0 9px 3px #5355ff }
-@keyframes flicker { 0%,100% { opacity: .12 } 50% { opacity: 1 } }
+#home, #mission, #space { position: absolute; inset: 0; overflow: hidden }
+#space { width: 100%; height: 100%; image-rendering: pixelated }
 .menu {
   --size: min(38vw, 69dvh);
   width: var(--size);
@@ -116,32 +106,17 @@ h1 { margin: 0 0 .8em; width: 100%; font-size: inherit }
 }
 button:active { transform: translateY(3px) }
 @media (min-aspect-ratio: 2/1) {
-  .scene { background-size: auto 115%; background-position: 78% center; mask-image: linear-gradient(to left, transparent, black 12%, black 89%, transparent) }
-  .menu { left: max(25%, calc(78% - 100dvh)) }
+  .menu { left: max(25%, calc(50% - 51dvh)) }
 }
 @media (max-aspect-ratio: 3/2) {
-  .scene { background-position: 59% center }
   .menu { left: 24%; --size: 42vw }
 }
-@media (max-aspect-ratio: 6/5) {
-  .scene { background-size: 135% auto; background-position: 50% center; mask-image: linear-gradient(transparent, black 18% 82%, transparent) }
-}
 @media (max-aspect-ratio: 1/1) {
-  .scene {
-    height: 57%; background-position: 90% center; background-size: auto 100%;
-    mask-image: linear-gradient(black 74%,transparent);
-  }
   .menu { --size: min(82vw, 51dvh); top: 71%; left: 50%; font-size: calc(var(--size) * .046); gap: .8em }
   h1 { margin-bottom: .35em }
   .action { width: 87%; height: 3.6em }
   #records { margin-top: .12em }
   .tools { right: 4vw; top: max(2dvh, env(safe-area-inset-top)) }
-}
-@media (max-aspect-ratio: 3/5) {
-  .scene { background-position: 85% center; height: min(57dvh, 114vw); top: max(0px, calc(25dvh - 57vw)) }
-}
-@media (min-aspect-ratio: 3/5) and (max-aspect-ratio: 1/1) {
-  .scene { height: 52%; background-position: 100% center }
 }
 dialog {
   color: #f4f3ff; width: min(460px, 92vw); max-height: 92dvh;
@@ -215,7 +190,6 @@ dd { margin: 0; text-align: right; color: var(--mint) }
   .key { font-size: 8px }
   .status { gap: 3px; bottom: 6px }
 }
-@media (prefers-reduced-motion: reduce) { #stars i { animation: none; opacity: .65 } }
 
 #wallet { color: var(--gold); font-size: .8em }
 #balance { color: var(--gold); font-size: .9em; margin-bottom: 1.6em }
@@ -264,4 +238,52 @@ button:disabled { cursor: default; transform: none; filter: none }
 }
 @media (max-height: 480px) and (orientation: landscape) {
   .menu { --size: min(38vw, 60dvh); gap: .55em }
+}
+
+#planets {
+  position: absolute;
+  top: max(3.5dvh, env(safe-area-inset-top));
+  left: max(2.6vw, env(safe-area-inset-left));
+  width: auto; padding-inline: .25em .85em; gap: .45em;
+}
+#planets span { text-align: left; font-size: .65em; line-height: 1.5 }
+#planets small { display: block; color: var(--mint); font-size: .9em }
+#planets svg { width: .6em; margin-left: .35em }
+#activeGlobe { width: 2.8em; image-rendering: pixelated; margin-right: -.55em }
+#lifetime { color: var(--mint); text-transform: uppercase; font-size: .92em }
+#unlockMeter {
+  display: block; width: 100%; height: 9px; margin: 1.2em auto .7em;
+  appearance: none; border: 0; background: #302e65; accent-color: var(--mint);
+}
+#unlockMeter::-webkit-progress-bar { background: #302e65 }
+#unlockMeter::-webkit-progress-value { background: var(--mint) }
+#unlockMeter::-moz-progress-bar { background: var(--mint) }
+#worlds p { margin: .65em auto; font-size: 14px }
+#worldList {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: .7em; margin: 1.2em 0;
+}
+#worldList button {
+  display: grid; justify-items: center; gap: .85em; padding: .8em 0 1em;
+  font-size: .89em; background: #08082b; border: 2px solid #464680; min-width: 0;
+}
+#worldList canvas { width: min(100%, 132px); image-rendering: pixelated }
+#worldList small { color: var(--mint); font-size: .76em }
+#worldList button[aria-pressed="true"] { background: #14294a; border-color: var(--mint) }
+#worldList button:disabled small { color: var(--gold) }
+#worldList button:disabled canvas { filter: saturate(.75) brightness(.8) }
+#reportPlanets {
+  display: grid; width: 100%; gap: .55em; padding: .85em; background: #1c1c4d;
+  border: 2px solid #575699; font-size: .76em; line-height: 1.6;
+}
+#reportPlanets.new { border-color: var(--mint); color: var(--mint) }
+#progressText { color: #dadbfa; font: 600 14px system-ui; text-transform: none }
+#report dl { padding: 0; margin: 1.6em 0 }
+@media (max-width: 760px) {
+  #earned { font-size: .75em; line-height: 1.55 }
+  .run { max-width: 37vw }
+  #planets { top: max(2dvh, env(safe-area-inset-top)); left: 4vw }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  #planets { top: 2dvh; left: 2vw; height: 2.6em }
+  #planets span { font-size: .6em }
 }

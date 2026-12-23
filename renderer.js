@@ -204,12 +204,89 @@ function makeEarthMap() {
 const lonIdx = lon => ((Math.floor(lon / TAU * MAP_W) % MAP_W) + MAP_W) % MAP_W;
 const L_ = (() => { const l = hypot(-0.55, -0.42, 0.72); return [-0.55 / l, -0.42 / l, 0.72 / l]; })();
 
-function drawEarth() {
-  const ecx = CX / PX, ecy = CY / PX, R = EARTH_R / PX;
-  const rot = clock * EARTH_SPIN, crot = clock * EARTH_SPIN * 1.35;
+// Terrain and cloud belts are sampled in longitude/latitude, so the same
+// rotating surface works in the game and in the planet selector.
+const planetColors = {
+  Earth:   { rim: [110,180,255] },
+  Mars:    { rim: [255,148,90], colors: ['813536','ad412a','db5630','f87b39','ffa75d','ffd18b','ffe7cb'] },
+  Venus:   { rim: [255,217,103], colors: ['a24614','cd6719','ed9328','ffb43e','ffd679','ffebac','fff8d4'] },
+  Jupiter: { rim: [255,202,160], colors: ['a35034','dc885c','f6b780','ffdfb2','fff0dc','df572b','ff9864'] },
+  Saturn:  { rim: [255,227,168], colors: ['b78962','dcab73','f5cf8c','ffe3ab','fff1ce','fff9e5'] },
+  Neptune: { rim: [89,209,255], colors: ['1e2887','2c44c6','2364ec','2594ff','71d2ff','e0f7ff'] },
+};
+
+function surfaceColor(name, lon, lat, noise, detail) {
+  const belt = lat + 0.04 * noise;
+  switch (name) {
+    case 'Mars':
+      if (Math.abs(lat) > 1.21 + noise * 0.25) return 6;
+      if (Math.abs(lat - 0.14 - Math.sin(lon * 3) * 0.06) < 0.05 && Math.cos(lon) > 0.6) return 0;
+      return clamp(Math.floor(3 + 8 * noise + 3 * detail), 0, 5);
+    case 'Venus':
+      return clamp(Math.floor(3.3 + 6 * noise + 1.4 * Math.sin(lat * 16 + 4 * Math.cos(lon) + noise * 7)), 0, 6);
+    case 'Jupiter': {
+      const storm = hypot(Math.sin((lon - 0.4) / 2) * 5, (belt - 0.33) * 6);
+      if (storm < 1) return storm < 0.72 ? 5 : 6;
+      return clamp(Math.floor(2.7 + 1.5 * Math.cos(belt * 12) + Math.sin(belt * 33) + detail * 3), 0, 4);
+    }
+    case 'Saturn':
+      return clamp(Math.floor(3.3 + Math.cos(belt * 10) + 0.65 * Math.sin(belt * 42) - Math.abs(lat) * 1.5 + detail), 0, 5);
+    case 'Neptune':
+      if (hypot(Math.sin((lon + 0.23) / 2) * 6, (belt - 0.1) * 8) < 1) return 0;
+      return clamp(Math.floor(2.5 + Math.sin(belt * 13) + noise * 4 + detail * 2), 1, 5);
+  }
+}
+
+function planetTexture(name) {
+  const world = planetColors[name];
+  if (!world.colors || world.map) return world;
+  world.map = new Uint8Array(MAP_W * MAP_H);
+  world.shades = world.colors.map(hex => {
+    const base = hex.match(/../g).map(n => parseInt(n, 16));
+    return [1, 0.83, 0.57, 0.28].map(k =>
+      base.map((v, i) => Math.round(k * v + (i === 2 ? 32 : 0) * (1 - k))));
+  });
+  for (let v = 0; v < MAP_H; v++) for (let u = 0; u < MAP_W; u++) {
+    const lat = (v / MAP_H - 0.5) * Math.PI, lon = u / MAP_W * TAU;
+    const x = Math.cos(lon) * Math.cos(lat), z = Math.sin(lon) * Math.cos(lat);
+    const n = fbm3(x * 3, lat * 4, z * 3, 62, 4) - 0.5;
+    const detail = fbm3(x * 8, lat * 18, z * 8, 31, 3) - 0.5;
+    world.map[v * MAP_W + u] = surfaceColor(name, lon, lat, n, detail);
+  }
+  return world;
+}
+
+function drawRings(put, cx, cy, radius, front) {
+  const colors = [[255,232,181], [214,165,112], [145,105,105]];
+  for (let y = -radius; y <= radius; y++) for (let x = -2 * radius; x <= 2 * radius; x++) {
+    const depth = 0.4 * x + 0.9165 * y;
+    if ((depth > 0) !== front) continue;
+    const r = hypot(0.9165 * x - 0.4 * y, depth * 3.7) / radius;
+    if (r < 1.23 || r > 1.92 || (r > 1.61 && r < 1.71)) continue;
+    put(cx + x, cy + y, colors[r < 1.34 || r > 1.84 ? 2 : r < 1.53 ? 0 : 1], front ? 1 : 0.72);
+  }
+}
+
+function planetPreview(canvas, name) {
+  const context = canvas.getContext('2d');
+  const frame = context.createImageData(canvas.width, canvas.height);
+  function pixel(x, y, color, alpha = 1) {
+    const offset = (x + y * frame.width) * 4;
+    frame.data.set(color, offset);
+    frame.data[offset + 3] = Math.round(255 * alpha);
+  }
+  drawPlanet(name, pixel, canvas.width / 2, canvas.height / 2, 21, true);
+  context.putImageData(frame, 0, 0);
+}
+
+function drawPlanet(name, put = pset, ecx = CX / PX, ecy = CY / PX, R = EARTH_R / PX, preview = false) {
+  const world = planetTexture(name);
+  if (name === 'Saturn') drawRings(put, ecx, ecy, R, false);
+  const rot = preview ? 0 : clock * EARTH_SPIN, crot = rot * 1.35;
   const ct = Math.cos(EARTH_TILT), st = Math.sin(EARTH_TILT);
-  const dmg = 1 - clamp(game.hull, 0, HULL_MAX) / HULL_MAX;
-  const atm = [110 + 145 * dmg, 180 - 110 * dmg, 255 - 195 * dmg], atm2 = [atm[0] * 0.55, atm[1] * 0.55, atm[2] * 0.6];
+  const dmg = preview ? 0 : 1 - clamp(game.hull, 0, HULL_MAX) / HULL_MAX;
+  const atm = world.rim.map((v, i) => v + ([255,70,60][i] - v) * dmg);
+  const atm2 = atm.map(v => v * 0.55);
   const scorchBlink = Math.floor(clock * 4) & 1;
   for (let py = Math.floor(ecy - R - 4); py <= Math.ceil(ecy + R + 4); py++)
     for (let px = Math.floor(ecx - R - 4); px <= Math.ceil(ecx + R + 4); px++) {
@@ -220,23 +297,27 @@ function drawEarth() {
         if (z < 0.3) lv -= 0.12; // limb darkening
         const xt = x * ct - y * st, yt = x * st + y * ct;
         const lonA = Math.atan2(xt, z), v = clamp(Math.floor((Math.asin(clamp(yt, -1, 1)) / Math.PI + 0.5) * MAP_H), 0, MAP_H - 1);
-        const i = v * MAP_W + lonIdx(lonA + rot), t = earthMap[i];
+        const i = v * MAP_W + lonIdx(lonA + rot), t = preview ? earthBase[i] : earthMap[i];
         const cv = cloudMap[v * MAP_W + lonIdx(lonA + crot)] + (bb - 0.5) * 0.05;
         let col;
-        if (lv > -0.02) { // day side
+        if (world.map && t !== T_SCORCH) {
+          const shade = lv > 0.58 ? 0 : lv > 0.28 ? 1 : lv > 0 ? 2 : 3;
+          col = world.shades[world.map[i]][shade];
+        } else if (lv > -0.02) { // day side
           const s = lv > 0.5 ? 0 : lv > 0.18 ? 1 : 2;
           if (t === T_SCORCH) col = TPAL[T_SCORCH][scorchBlink && bb < 0.5 ? 0 : s];
           else col = cv > 0 ? CLOUD[cv > 0.05 ? s : Math.min(2, s + 1)] : TPAL[t][s];
         } else if (t === T_SCORCH) col = (bb < 0.5) !== !!scorchBlink ? [230, 90, 30] : [140, 30, 20];
-        else if (earthCityLive[i] && cv <= 0) col = bb < 0.6 ? [255, 214, 120] : [120, 90, 50]; // city lights
+        else if ((preview ? earthCity[i] : earthCityLive[i]) && cv <= 0) col = bb < 0.6 ? [255, 214, 120] : [120, 90, 50]; // city lights
         else col = cv > 0.02 ? [34, 40, 70] : t <= T_SHALLOW ? [8, 14, 40] : [16, 22, 36];
-        pset(px, py, col);
+        put(px, py, col);
       } else {
         const dist = Math.sqrt(d2) * R - R, lit = (x * L_[0] + y * L_[1]) / Math.sqrt(d2);
-        if (dist < 1.2) pset(px, py, atm, lit > -0.2 ? 0.9 : 0.45);
-        else if (dist < 3.2 && bb < 0.45 * (3.2 - dist) / 2 * (lit > 0 ? 1.4 : 0.8)) pset(px, py, atm2, 0.7);
+        if (dist < 1.2) put(px, py, atm, lit > -0.2 ? 0.9 : 0.45);
+        else if (dist < 3.2 && bb < 0.45 * (3.2 - dist) / 2 * (lit > 0 ? 1.4 : 0.8)) put(px, py, atm2, 0.7);
       }
     }
+  if (name === 'Saturn') drawRings(put, ecx, ecy, R, true);
 }
 // Burn a crater into the Earth texture where a rock hit (rotates with the planet)
 function scarEarth(wx, wy, size) {
@@ -433,7 +514,7 @@ function render() {
   P.set(bg);
   drawStars();
   if (game.state === 'play') drawGuideRings();
-  drawEarth();
+  drawPlanet(game.planet);
   for (const d of debris) drawTrail(d);
   drawSatellite();
   for (const d of debris) drawDebris(d);

@@ -1,6 +1,6 @@
 # Orbit Rescue
 
-Defend Earth through endless waves of asteroids in a pixel-art orbital physics game. A small push can turn an impact into a near miss. A well-aimed collision can save two asteroids with one shot.
+Start on Earth and unlock five more planets as you defend them through endless waves of asteroids. A small push can turn an impact into a near miss. A well-aimed collision can save two asteroids with one shot.
 
 [Play the published version](https://orbit-rescue.vercel.app) · [Source](https://github.com/jeswintom22/Orbit-Rescue)
 
@@ -16,6 +16,21 @@ Open `index.html` in a modern browser. For a local web server, run `python -m ht
 - A red dotted arc warns of an impact if nothing interferes. Amber means a close pass. Green means safe within the forecast. While aiming, cyan dots show the initial path and gold dots show the first asteroid you hit. The forecast simulates the current rocks and their subsequent collisions. New waves can change the outcome.
 - Press **Esc** to cancel a drag. Press **P**, press **Esc** when idle, or tap pause to pause and resume. Switching tabs pauses the game.
 - The run ends when the hull reaches zero or you choose **Pause → End run**. Both routes bank the points earned in that run. Practice is unscored.
+
+## Unlock planets
+
+Choose **Planets** on the title screen or the progress panel after a run to see how close you are to the next planet. Select an unlocked planet to defend it in future runs. Each has its own rotating pixel art. Gravity, impact radius, deflections and upgrade effects stay the same.
+
+| Planet | Lifetime points |
+| --- | ---: |
+| Earth | 0 |
+| Mars | 100 |
+| Venus | 250 |
+| Jupiter | 500 |
+| Saturn | 850 |
+| Neptune | 1,300 |
+
+Unlocks happen automatically when a run ends. Your lifetime total counts every point you bank, including points you later spend. Older saves recover this total from your unspent balance plus the original cost of each upgrade level you own.
 
 ## Points and upgrades
 
@@ -47,7 +62,8 @@ Vercel documents [static HTML deployments](https://vercel.com/docs/builds/config
 - `physics.js` contains the fixed 120 Hz gravity integration, asteroid contacts, fuel limits and trajectory prediction.
 - `game.js` handles waves, impacts, deflections and score storage. The original `orbitRescueScores` and `orbitRescueBest` keys are retained.
 - `progression.js` handles points, upgrades, weapons and resupply. Progress is stored under `orbitRescueProgress`.
-- `renderer.js` draws the starfield, rotating Earth, asteroids, satellite and flight paths on a pixel framebuffer.
+- `title.js` animates the selected planet, orbiting satellite, stars and meteors on the title screen. It pauses during gameplay and when the tab is hidden. The system reduced-motion preference keeps the title scene still.
+- `renderer.js` draws the starfield, rotating planets, asteroids, satellite and flight paths on a pixel framebuffer.
 - `ui.js` handles menus, mouse and touch targeting, the frame loop and practice. `audio.js` synthesizes sound with Web Audio.
 
 Run the simulation checks with `node --test` on Node.js 20 or newer. Node is only needed for tests.

@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { readProgress, purchase, runPoints, resupply, weaponShots } = require('../progression');
+const { readProgress, purchase, runPoints, resupply, weaponShots, planets, selectPlanet, bankPoints } = require('../progression');
 
 test('points reward wave clears, rescues and collision bonuses even when hull is lost', () => {
   assert.equal(runPoints({ cleared: 2, diverted: 3, strikes: 1, hull: 0 }), 45);
@@ -10,19 +10,58 @@ test('points reward wave clears, rescues and collision bonuses even when hull is
 
 test('a purchase deducts points and survives a save and reload', () => {
   const account = readProgress(null);
-  account.points = 25;
+  bankPoints(account, 25);
   assert.equal(purchase(account, 'pulse'), false);
   assert.equal(purchase(account, 'cannon'), true);
   const next = readProgress(JSON.stringify(account));
   assert.equal(next.points, 0);
   assert.equal(next.levels.cannon, 1);
   assert.equal(purchase(next, 'cannon'), false);
-  next.points = 200;
+  bankPoints(next, 200);
   assert.equal(purchase(next, 'cannon'), true);
   assert.equal(purchase(next, 'cannon'), true);
   assert.equal(purchase(next, 'cannon'), false);
   assert.equal(next.points, 45);
   assert.equal(next.levels.cannon, 3);
+});
+
+test('old saves count every purchased tier once, including an empty wallet', () => {
+  const oldSave = { points: 0, levels: { cannon: 2, fuel: 1 } };
+  const profile = readProgress(JSON.stringify(oldSave));
+  assert.equal(profile.lifetime, 25 + 55 + 20);
+  assert.equal(profile.points, 0);
+  assert.equal(selectPlanet(profile, 'Mars'), true);
+  assert.deepEqual(readProgress(JSON.stringify(profile)), profile);
+  oldSave.points = 150;
+  assert.equal(readProgress(JSON.stringify(oldSave)).lifetime, 250);
+});
+
+test('spending before and after an unlock never changes lifetime progress', () => {
+  const profile = readProgress(null);
+  assert.equal(profile.planet, 'Earth');
+  assert.deepEqual(bankPoints(profile, 95), []);
+  assert.equal(purchase(profile, 'cannon'), true);
+  assert.equal(selectPlanet(profile, 'Mars'), false);
+  assert.deepEqual(bankPoints(profile, 5).map(p => p.name), ['Mars']);
+  assert.equal(selectPlanet(profile, 'Mars'), true);
+  assert.equal(purchase(profile, 'pulse'), true);
+  assert.equal(profile.points, 30);
+  assert.equal(profile.lifetime, 100);
+  const next = readProgress(JSON.stringify(profile));
+  assert.deepEqual(next, profile);
+  assert.deepEqual(bankPoints(next, 0), []);
+  assert.equal(selectPlanet(next, 'Neptune'), false);
+  assert.equal(next.planet, 'Mars');
+});
+
+test('one run can unlock multiple planets and locked or unknown selections fall back to Earth', () => {
+  const profile = readProgress('{"planet":"Saturn","points":50}');
+  assert.equal(profile.planet, 'Earth');
+  assert.equal(selectPlanet(profile, 'Atlantis'), false);
+  assert.deepEqual(bankPoints(profile, 450).map(p => p.name), ['Mars', 'Venus', 'Jupiter']);
+  assert.deepEqual(bankPoints(profile, 800).map(p => p.name), ['Saturn', 'Neptune']);
+  assert.deepEqual(bankPoints(profile, 100), []);
+  for (const p of planets) assert.equal(selectPlanet(profile, p.name), true);
 });
 
 test('invalid save data cannot grant points or extra upgrade levels', () => {

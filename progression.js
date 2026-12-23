@@ -19,8 +19,38 @@ const equipment = {
   },
 };
 
+const planets = [
+  { name: 'Earth', threshold: 0 },
+  { name: 'Mars', threshold: 100 },
+  { name: 'Venus', threshold: 250 },
+  { name: 'Jupiter', threshold: 500 },
+  { name: 'Saturn', threshold: 850 },
+  { name: 'Neptune', threshold: 1300 },
+];
+
+function selectPlanet(profile, name) {
+  const planet = planets.find(p => p.name === name);
+  if (!planet || profile.lifetime < planet.threshold) return false;
+  profile.planet = name;
+  return true;
+}
+
+function bankPoints(profile, points) {
+  const before = profile.lifetime;
+  profile.points += points;
+  profile.lifetime += points;
+  return planets.filter(p => p.threshold > before && p.threshold <= profile.lifetime);
+}
+
+// The first shop saved only the balance and levels. These are the original
+// tier costs, kept separate so future price changes won't rewrite old saves.
+const legacyPrices = {
+  cannon: [25, 55, 100], pulse: [45, 90, 150],
+  fuel: [20, 45, 80], armor: [30, 60, 110],
+};
+
 function readProgress(raw) {
-  const profile = { points: 0, levels: {} };
+  const profile = { points: 0, lifetime: 0, planet: 'Earth', levels: {} };
   let data;
   try { data = JSON.parse(raw); } catch { data = null; }
   if (Number.isSafeInteger(data?.points) && data.points >= 0) profile.points = data.points;
@@ -28,6 +58,15 @@ function readProgress(raw) {
     const level = data?.levels?.[id];
     profile.levels[id] = Number.isInteger(level) && level >= 0 && level <= item.prices.length ? level : 0;
   }
+  if (Number.isSafeInteger(data?.lifetime) && data.lifetime >= profile.points) {
+    profile.lifetime = data.lifetime;
+  } else {
+    profile.lifetime = profile.points;
+    for (const [id, prices] of Object.entries(legacyPrices)) {
+      for (const cost of prices.slice(0, profile.levels[id])) profile.lifetime += cost;
+    }
+  }
+  selectPlanet(profile, data?.planet);
   return profile;
 }
 
@@ -72,5 +111,5 @@ function weaponShots(id, rocks) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { readProgress, purchase, runPoints, resupply, weaponShots };
+  module.exports = { readProgress, purchase, runPoints, resupply, weaponShots, planets, selectPlanet, bankPoints };
 }

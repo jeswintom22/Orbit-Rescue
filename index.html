@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#030322">
-  <meta name="description" content="Defend Earth through endless asteroid waves. Bank points, upgrade your satellite and use one asteroid to deflect another.">
+  <meta name="description" content="Defend planets through endless asteroid waves. Earn points, unlock new worlds and use one asteroid to deflect another.">
   <title>Orbit Rescue</title>
   <link rel="icon" href="assets/icon.svg">
   <link rel="stylesheet" href="style.css">
@@ -13,6 +13,7 @@
   <script defer src="audio.js"></script>
   <script defer src="renderer.js"></script>
   <script defer src="game.js"></script>
+  <script defer src="title.js"></script>
   <script defer src="ui.js"></script>
 </head>
 <body>
@@ -35,8 +36,12 @@
     </symbol>
   </svg>
   <main id="home">
-    <div class="scene" aria-hidden="true"></div>
-    <div id="stars" aria-hidden="true"></div>
+    <canvas id="space" aria-hidden="true"></canvas>
+    <button class="square" id="planets" aria-haspopup="dialog">
+      <canvas id="activeGlobe" width="84" height="50" aria-hidden="true"></canvas>
+      <span>Planets<small id="activePlanet"></small></span>
+      <svg viewBox="0 0 10 6"><path d="M0 0h10v2H8v2H6v2H4V4H2V2H0z"/></svg>
+    </button>
     <div class="menu">
       <h1 aria-label="Orbit Rescue"><canvas width="448" height="210" id="logo" aria-hidden="true"></canvas></h1>
       <button class="action primary" id="start"><svg><use href="#play"/></svg>Start game</button>
@@ -74,15 +79,22 @@
   <dialog id="panel" aria-labelledby="heading">
     <h2 id="heading"></h2>
     <section id="instructions" hidden>
-      <p>Keep Earth’s hull intact through endless waves. Clear the red threats to recover fuel and start the next wave.</p>
+      <p>Protect your planet through endless waves. Clear the red threats to recover fuel and start the next wave.</p>
       <ol>
         <li>Hold an asteroid to slow time.</li>
         <li>Drag in the direction you want to push. Longer drags use more fuel.</li>
         <li>Release to fire. Return to your starting point or press Esc to cancel.</li>
       </ol>
       <p>Divert a threat for <b>5 points</b>. Hit it with another asteroid for <b>10 extra</b>. Gold dots show the second path. Each wave cleared earns <b>10 points</b>.</p>
-      <p>Bank points when Earth falls or choose End run from Pause. Spend them in the shop between runs.</p>
+      <p>Bank points when your planet falls or choose End run from Pause. Spent points still count toward planet unlocks.</p>
       <div class="key"><span class="red">Threat</span><span class="amber">Near miss</span><span class="green">Safe</span></div>
+    </section>
+    <section id="worlds" hidden>
+      <div id="lifetime"></div>
+      <progress id="unlockMeter" aria-label="Progress toward the next planet"></progress>
+      <p id="nextPlanet"></p>
+      <div id="worldList"></div>
+      <p>Spending points never reduces your lifetime total.</p>
     </section>
     <section id="store" hidden>
       <div id="balance"></div>
@@ -93,6 +105,7 @@
     <section id="report" hidden>
       <strong id="points"></strong>
       <div id="record"></div>
+      <button id="reportPlanets"><span id="unlocked"></span><span id="progressText"></span></button>
       <dl>
         <dt>Waves cleared</dt><dd id="cleared"></dd>
         <dt>Threats diverted</dt><dd id="diverted"></dd>
