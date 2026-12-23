@@ -350,6 +350,7 @@ function begin(practice) {
     state: 'play', practice, planet: profile.planet, t: 0, hull: HULL_MAX, fuel: FUEL_MAX,
     levels, ammo: { cannon: levels.cannon, pulse: levels.pulse },
     diverted: 0, destroyed: 0, strikes: 0, wave: 0, cleared: 0, waveFlash: 0, breakLeft: null,
+    bosses: 0, titan: null, bossIncoming: false,
     timeScale: 1, shake: 0, flash: 0, acc: 0, _emberT: 0, notice: null,
     placement: null, placementTip: '', placementTipUntil: 0,
   });
@@ -386,11 +387,32 @@ function endGame() {
   $('diverted').textContent = game.diverted;
   $('deflects').textContent = game.strikes;
   $('destroyed').textContent = game.destroyed;
+  $('bosses').textContent = game.bosses;
   $('banked').textContent = profile.points + ' PTS';
-  showPanel('report', game.hull <= 0 ? game.planet + ' lost' : 'Run complete', 'Play again', startGame);
+  if (game.hull <= 0) {
+    sfxLose();
+    if (!reducedEffects.matches) {
+      game.state = 'collapse';
+      game.collapseTime = 0;
+      $('lostPlanet').textContent = game.planet + ' destroyed · Wave ' + game.wave;
+      $('loss').hidden = false;
+      $('loss').focus({ preventScroll: true });
+      return;
+    }
+  }
+  showReport();
   if (unlocked.length) sfxWin();
-  else if (game.hull <= 0) sfxLose();
 }
+function showReport() {
+  game.state = 'report';
+  $('loss').hidden = true;
+  showPanel('report', game.hull <= 0 ? 'You lost · ' + game.planet : 'Run complete', 'Play again', startGame);
+}
+$('loss').onclick = () => {
+  if (game.state !== 'collapse') return;
+  cancelAnimationFrame(frameId);
+  showReport();
+};
 function pause() {
   if (game.state !== 'play') return;
   cancelAnimationFrame(frameId);
@@ -423,6 +445,10 @@ panel.oncancel = e => {
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 window.addEventListener('keydown', e => {
   if (e.repeat || e.altKey || e.metaKey || e.ctrlKey) return;
+  if (game.state === 'collapse') {
+    if (e.key === 'Escape') $('loss').click();
+    return;
+  }
   if (panel.open) {
     if (e.key.toLowerCase() === 'p' && game.state === 'pause') resume();
     return;
@@ -498,11 +524,11 @@ canvas.onpointerdown = e => {
   // Favor the closer sprite when the touch targets overlap.
   if (unit && !unit.fixed && (!rock ||
       hypot(p.x - CX - unit.x, p.y - CY - unit.y) < hypot(p.x - CX - rock.x, p.y - CY - rock.y))) {
-    game.placement = { unit, x: unit.x, y: unit.y, moved: false };
+    game.placement = { unit, x: unit.x, y: unit.y, originX: unit.x, originY: unit.y, moved: false };
     canvas.style.cursor = 'grabbing';
   } else {
     if (!rock || game.fuel <= MAX_COST / MAX_DV) {
-      if (unit?.fixed) placementTip('Locked until next run');
+      if (unit?.fixed) placementTip('Orbit locked until next run');
       return;
     }
     locked = rock;
@@ -521,8 +547,8 @@ function aim(e) {
   const drag = game.placement;
   if (drag) {
     const dx = p.x - lockStart.x, dy = p.y - lockStart.y;
-    drag.x = drag.unit.x + dx;
-    drag.y = drag.unit.y + dy;
+    drag.x = drag.originX + dx;
+    drag.y = drag.originY + dy;
     drag.moved = hypot(dx, dy) * scale >= 8;
     drag.valid = drag.moved && canPlaceDefense(drag.unit, drag.x, drag.y);
   } else if (locked) {
@@ -540,7 +566,7 @@ canvas.onpointerup = e => {
   const drag = game.placement;
   if (drag) {
     if (drag.moved && placeDefense(drag.unit, drag.x, drag.y)) {
-      placementTip('Locked until next run');
+      placementTip('Orbit locked until next run');
       fxRing(CX + drag.x, CY + drag.y, 14, 30, C.green, 0.3);
       sfxUi();
     } else {
@@ -563,7 +589,9 @@ function display(id, value) {
 }
 function hud() {
   const threats = debris.filter(d => d.danger === 'red').length;
-  display('wave', game.practice ? '1 shot' : 'Wave ' + game.wave);
+  display('wave', game.practice ? '1 shot' : game.titan ? 'Titan ' + game.cleared / 10 : 'Wave ' + game.wave);
+  $('wave').classList.toggle('titan', !!game.titan);
+  $('bossWarning').hidden = !game.bossIncoming || game.state !== 'play';
   display('earned', game.practice ? 'Practice' : game.planet + ' / ' + runPoints(game) + ' pts');
   for (const id of ['cannon', 'pulse']) {
     $(id).hidden = !game.levels[id];
@@ -579,7 +607,7 @@ function hud() {
   $('threats').classList.toggle('green', threats === 0);
   let tip = '';
   if (game.placement) {
-    tip = game.placement.valid ? 'Release to lock for this run' : 'Drag to a clear spot between rings';
+    tip = game.placement.valid ? 'Release to set orbit' : 'Drag to a clear spot between rings';
   } else if (dragPreview) {
     const labels = { green: 'Safe', amber: 'Near miss', red: 'Impact' };
     tip = labels[dragPreview.meDanger];
@@ -591,18 +619,32 @@ function hud() {
   } else if (readyToPractice()) tip = 'Drag the marked rock toward the other. Aim for two misses.';
   else if (game.practice) tip = 'Watch the paths after impact';
   else if (game.t < game.placementTipUntil) tip = game.placementTip;
+  else if (game.titan && game.breakLeft !== null) {
+    tip = game.titan.impacted ? 'Titan impact · No bonus' : 'Titan stopped! +' + TITAN_BONUS + ' pts';
+  }
+  else if (game.bossIncoming) tip = 'Wave ' + game.wave + ' cleared! +10 pts';
   else if (game.t < 4 && defenses.some(d => !d.fixed)) tip = 'Drag each defense once per run';
   else if (game.notice && game.t < game.notice.until) tip = game.notice.label + ' +' + game.notice.points + ' pts';
   else if (game.breakLeft !== null) tip = 'Wave cleared! +10 pts';
   else if (game.fuel <= MAX_COST / MAX_DV) tip = 'Out of fuel';
+  else if (game.titan?.alive && game.titan.danger === 'red') tip = 'Deflect the Titan for +' + TITAN_BONUS + ' pts';
   else if (game.t < 5 && game.fuel === FUEL_MAX) tip = 'Drag a rock to aim. Release to push.';
   else if (game.waveFlash > 0) tip = 'Wave ' + game.wave + ' incoming';
   $('tip').classList.toggle('reward', !game.placement && !dragPreview && !game.practice &&
-    (game.breakLeft !== null || game.t < game.notice?.until));
+    !game.titan?.impacted && (game.breakLeft !== null || game.t < game.notice?.until));
   display('tip', game.state === 'play' ? tip : '');
 }
 let last, frameId;
 function frame(now) {
+  if (game.state === 'collapse') {
+    const dt = clamp((now - last) / 1000, 0, 0.1);
+    last = now;
+    advanceCollapse(dt);
+    render();
+    if (game.collapseTime >= 2.65) showReport();
+    else frameId = requestAnimationFrame(frame);
+    return;
+  }
   if (game.state !== 'play') return;
   const dt = clamp((now - last) / 1000, 0, 0.1) * game.timeScale;
   last = now;
@@ -613,7 +655,7 @@ function frame(now) {
   dragPreview = locked ? simulateDrag(debris, locked, dragDV) : null;
   render();
   hud();
-  if (game.state === 'play') frameId = requestAnimationFrame(frame);
+  if (game.state === 'play' || game.state === 'collapse') frameId = requestAnimationFrame(frame);
 }
 
 titleArt();

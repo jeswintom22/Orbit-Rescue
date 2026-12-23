@@ -67,6 +67,7 @@
         <button class="square" id="pause" aria-label="Pause game"><svg viewBox="0 0 16 16"><path d="M3 2h4v12H3zm6 0h4v12H9z"/></svg></button>
       </div>
     </div>
+    <div id="bossWarning" role="alert" hidden>Boss incoming</div>
     <div id="weapons">
       <button id="cannon" class="action" hidden title="Fire arc cannon (1)"><svg><use href="#cannonIcon"/></svg>Arc <span id="cannonAmmo"></span></button>
       <button id="pulse" class="action" hidden title="Fire shockwave (2)"><svg><use href="#pulseIcon"/></svg>Pulse <span id="pulseAmmo"></span></button>
@@ -75,6 +76,10 @@
       <div id="tip"></div>
       <div class="key"><span class="red">Threat</span><span class="amber">Near miss</span><span class="green">Safe</span></div>
     </div>
+    <button id="loss" hidden aria-label="Show run report">
+      <strong>You lost</strong><span id="lostPlanet"></span>
+      <small>View report</small>
+    </button>
   </section>
   <dialog id="panel" aria-labelledby="heading">
     <h2 id="heading"></h2>
@@ -84,10 +89,11 @@
         <li>Hold an asteroid to slow time.</li>
         <li>Drag in the direction you want to push. Longer drags use more fuel.</li>
         <li>Release to fire. Return to your starting point or press Esc to cancel.</li>
-        <li>Drag a turret or missile bay once per run. Release on green to lock it in place.</li>
+        <li>Drag each defense once per run to set its orbit. Release on green. The amber bar above a damaged rock shows how much more fire it can take.</li>
       </ol>
       <p>Try hitting one rock with another. Follow the gold dots to see where the second rock will go.</p>
-      <p>Earn <b>5 pts</b> per diversion, <b>10 extra</b> for a deflection, <b>8</b> per missile kill and <b>10</b> per wave. Bank points when your hull breaks or choose Pause → End run.</p>
+      <p>After every 10 waves, a giant Titan arrives with two smaller rocks. Deflect or destroy the Titan and clear the threats for <b>50 bonus pts</b>.</p>
+      <p>Earn <b>5 pts</b> per diversion, <b>10 extra</b> for a deflection, <b>8</b> per defense kill and <b>10</b> per wave. Bank points when your hull breaks or choose Pause → End run.</p>
       <div class="key"><span class="red">Threat</span><span class="amber">Near miss</span><span class="green">Safe</span></div>
     </section>
     <section id="worlds" hidden>
@@ -123,7 +129,8 @@
         <dt>Waves cleared</dt><dd id="cleared"></dd>
         <dt>Threats diverted</dt><dd id="diverted"></dd>
         <dt>Deflections</dt><dd id="deflects"></dd>
-        <dt>Missile kills</dt><dd id="destroyed"></dd>
+        <dt>Defense kills</dt><dd id="destroyed"></dd>
+        <dt>Titans stopped</dt><dd id="bosses"></dd>
         <dt>Balance</dt><dd id="banked"></dd>
       </dl>
     </section>

@@ -23,15 +23,45 @@ test('only valid placements lock and each new run restores the saved pads', () =
     assert.equal(placeDefense(turret, 210, 0), false);
     assert.equal(turret.x, 160);
     assert.equal(placeDefense(bay, -180, 0), true);
+    orbitDefense(turret, 1);
+    assert.ok(turret.y > 0);
+    assert.ok(Math.abs(Math.hypot(turret.x, turret.y) - 160) < 1e-6);
+    assert.equal(placeDefense(turret, 210, 0), false);
     defenses = makeDefenses(saved.levels, saved.pads);
     assert.equal(defenses[0].y, -DEFENSE_RADIUS);
     assert.ok(defenses.every(unit => !unit.fixed));
   `, context);
 });
 
+test('turrets require line of sight and a burst only chips a direct threat', () => {
+  const context = vm.createContext({ assert, locked: null, C: {}, tone() {} });
+  for (const file of ['physics.js', 'progression.js', 'game.js']) {
+    vm.runInContext(readFileSync(join(__dirname, '..', file), 'utf8'), context);
+  }
+  vm.runInContext(`
+    const profile = readProgress(null);
+    profile.levels.turret = 1;
+    defenses = makeDefenses(profile.levels, profile.pads);
+    const rock = { x: 0, y: 125, vx: 0, vy: -80, r: 12, alive: true, danger: 'red' };
+    debris = [rock];
+    assert.equal(nearestThreat(defenses[0]), null);
+    rock.y = -225;
+    rock.vy = 80;
+    defenses[0].cooldown = 0;
+    game.t = 0;
+    updateDefenses(DT);
+    assert.equal(projectiles.length, 1);
+    assert.equal(rock.damage, undefined);
+    for (let i = 0; i < 120; i++) updateDefenses(DT);
+    assert.equal(rock.damage, 5);
+    assert.ok(rock.alive && rock.danger === 'red');
+    assert.ok(Math.abs(rock.vx) < 6);
+  `, context);
+});
+
 test('defense placements survive reload and missiles respect player rescues', () => {
   const context = vm.createContext({ assert, locked: null, C: {}, css: () => '',
-    sfxWhoosh() {}, sfxBoom() {}, pick: list => list[0] });
+    sfxWhoosh() {}, sfxBoom() {}, sfxClank() {}, pick: list => list[0] });
   for (const file of ['physics.js', 'progression.js', 'game.js']) {
     vm.runInContext(readFileSync(join(__dirname, '..', file), 'utf8'), context);
   }
@@ -66,8 +96,68 @@ test('defense placements survive reload and missiles respect player rescues', ()
     locked = null;
     defenses[0].cooldown = 0;
     for (let i = 0; i < 240; i++) updateDefenses(DT);
+    assert.ok(far.alive && far.damage > 0);
+    assert.equal(game.destroyed, 0);
+    for (let i = 0; i < 6; i++) defenseHit({ type: 'missile', target: far });
     assert.equal(game.destroyed, 1);
     assert.ok(near.alive && !far.alive);
+  `, context);
+});
+
+test('Titans interrupt every tenth clear without extra waves or supplies', () => {
+  const context = vm.createContext({
+    assert, locked: null, C: {}, pick: colors => colors[0], tone() {}, sfxChime() {},
+    sfxWin() {}, scarEarth() {}, sfxBoom() {}, sfxClank() {}
+  });
+  for (const file of ['physics.js', 'progression.js', 'game.js']) {
+    vm.runInContext(readFileSync(join(__dirname, '..', file), 'utf8'), context);
+  }
+  vm.runInContext(`
+    Object.assign(game, {
+      t: 0, hull: 100, fuel: 0, levels: readProgress(null).levels, ammo: { cannon: 0, pulse: 0 },
+      cleared: 0, diverted: 0, strikes: 0, destroyed: 0, bosses: 0,
+    });
+    spawnWave(0);
+    for (let wave = 1; wave <= 30; wave++) {
+      assert.equal(game.wave, wave);
+      assert.equal(game.titan, null);
+      debris = [];
+      game.fuel = 0;
+      advanceWaves(DT);
+      assert.equal(game.bossIncoming, wave % 10 === 0);
+      assert.equal(game.cleared, wave);
+      advanceWaves(2);
+      if (wave % 10 !== 0) continue;
+      const boss = game.titan;
+      assert.equal(game.wave, wave);
+      assert.equal(game.bossIncoming, false);
+      assert.equal(debris.length, 3);
+      assert.ok(debris.every(d => d.danger === 'red'));
+      assert.equal(boss.r, 30 + wave / 5);
+      const score = runPoints(game);
+      if (wave === 10) {
+        const distance = hypot(boss.x, boss.y);
+        nudge(boss, thrust(-boss.y / distance * 90, boss.x / distance * 90, game.fuel));
+        boss.danger = classify(boss, boss.vx, boss.vy);
+        assert.equal(boss.danger, 'green');
+      } else if (wave === 20) {
+        hitEarth(boss);
+        assert.equal(game.hull, 56);
+      } else {
+        for (let i = 0; i < rockStrength(boss); i++) defenseHit({ type: 'turret', target: boss });
+        assert.equal(boss.alive, false);
+      }
+      advanceWaves(DT);
+      assert.equal(game.breakLeft, null, 'wait for the escorts');
+      debris = boss.alive ? [boss] : [];
+      advanceWaves(DT);
+      assert.equal(runPoints(game) - score, wave === 10 ? 50 : wave === 20 ? 0 : 58);
+      assert.equal(game.cleared, wave);
+      assert.equal(game.fuel, 32);
+      advanceWaves(2);
+      assert.equal(game.wave, wave + 1);
+    }
+    assert.equal(game.bosses, 2);
   `, context);
 });
 
@@ -76,6 +166,7 @@ test('defense placements survive reload and missiles respect player rescues', ()
 test('waves continue beyond one minute and keep a bounded active field', () => {
   const context = vm.createContext({
     assert, locked: null, clock: 0, C: {}, css: () => '', sfxChime() {},
+    sfxWin() {}, tone() {}, pick: colors => colors[0],
     endGame() { assert.fail('A healthy run ended'); },
   });
   for (const file of ['physics.js', 'progression.js', 'game.js']) {
@@ -83,14 +174,14 @@ test('waves continue beyond one minute and keep a bounded active field', () => {
   }
   vm.runInContext(`
     Object.assign(game, {
-      t: 0, hull: 100, fuel: 0, flash: 0, shake: 0, cleared: 0,
+      t: 0, hull: 100, fuel: 0, flash: 0, shake: 0, cleared: 0, bosses: 0,
       levels: readProgress(null).levels, ammo: { cannon: 0, pulse: 0 }
     });
     satellite = makeSatellite();
     spawnWave(0);
     let lastWave = 0;
-    for (let i = 0; i < 65 * 120; i++) {
-      if (game.wave !== lastWave) {
+    for (let i = 0; i < 72 * 120; i++) {
+      if (game.wave !== lastWave || (game.titan && game.breakLeft === null)) {
         lastWave = game.wave;
         assert.ok(debris.length <= 16);
         debris.forEach((d, j) => {
@@ -106,6 +197,7 @@ test('waves continue beyond one minute and keep a bounded active field', () => {
     }
     assert.ok(game.t > 60);
     assert.ok(game.wave > 30);
+    assert.equal(game.bosses, 3);
     assert.equal(game.cleared, game.wave);
     assert.equal(game.fuel, 100);
     assert.equal(game.hull, 100);

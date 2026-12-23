@@ -337,6 +337,24 @@ function scarEarth(wx, wy, size) {
 
 // ---------- rocks ----------
 const ROCK = [[255, 202, 157], [167, 116, 128], [75, 58, 105]];
+const TITAN_ROCK = [[172, 92, 97], [86, 47, 79], [37, 22, 54]];
+// Fracture lines follow the edges between plates in the rotating rock frame.
+const PLATES = [[0, 0], [-0.38, -0.41], [0.16, -0.54], [0.6, -0.24], [0.46, 0.29],
+  [-0.08, 0.51], [-0.51, 0.29], [-0.9, -0.13], [-0.48, -0.98], [0.66, -0.94],
+  [1.12, 0.22], [0.56, 0.96], [-0.74, 0.9]];
+function titanPixel(x, y, shade, heat) {
+  let first = Infinity, second = Infinity;
+  for (const plate of PLATES) {
+    const distance = (x - plate[0]) ** 2 + (y - plate[1]) ** 2;
+    if (distance < first) { second = first; first = distance; }
+    else if (distance < second) second = distance;
+  }
+  const seam = second - first;
+  if (seam < 0.024 * heat) return C.yellow;
+  if (seam < 0.057 * heat) return C.orange;
+  if (seam < 0.105 * heat) return C.redD;
+  return TITAN_ROCK[shade];
+}
 function drawTrail(d) {
   const col = DANGER[d.danger].c, n = d.trail.length;
   if (d.danger === 'red' && d !== locked) {
@@ -378,6 +396,8 @@ function drawDebris(d) {
   const dc = DANGER[d === locked && dragPreview ? dragPreview.meDanger : d.danger], rimCol = dc.c;
   const n = d.ks.length, box = Math.ceil(R * 1.3) + 3, bx0 = Math.floor(cx), by0 = Math.floor(cy);
   const cr = Math.cos(d.rot), sr = Math.sin(d.rot);
+  const titan = d === game.titan;
+  const heat = titan && !reducedEffects.matches ? 1 + 0.2 * Math.sin(clock * 5) : 1;
   for (let j = -box; j <= box; j++) for (let i = -box; i <= box; i++) {
     const X = bx0 + i, Y = by0 + j, dx = X + 0.5 - cx, dy = Y + 0.5 - cy, dist = Math.sqrt(dx * dx + dy * dy);
     if (dist > R * 1.25 + 2.5) continue;
@@ -390,8 +410,19 @@ function drawDebris(d) {
       tone = tone > 0.3 ? 0 : tone > -0.3 ? 1 : 2;
       for (const c of d.craters)
         if ((lx - c.x) ** 2 + (ly - c.y) ** 2 < c.r * c.r) { tone = Math.min(2, tone + 1); break; }
-      pset(X, Y, ROCK[tone]);
+      pset(X, Y, titan ? titanPixel(lx / d.r, ly / d.r, tone, heat) : ROCK[tone]);
+      if (d.hitFlash > 0) pset(X, Y, C.yellow, d.hitFlash * 7);
     } else if (dist <= lim + 2 && ((X + Y) & 1) === 0) pset(X, Y, dc.d, 0.75); // dithered glow
+  }
+  if (d.damage && d.danger === 'red' && d !== locked) {
+    const remaining = 1 - d.damage / rockStrength(d);
+    const half = titan ? 23 : 9;
+    for (let i = -half; i <= half; i++) {
+      const offset = Math.ceil(R * 1.25) + 4;
+      const x = portrait ? bx0 - offset : bx0 + i;
+      const y = portrait ? by0 - i : by0 - offset;
+      pset(x, y, i + half < (2 * half + 1) * remaining ? C.amber : C.redD);
+    }
   }
   const highlighted = game.practice ? readyToPractice() && d === debris[0] :
     hypot(CX + d.x - mouse.x, CY + d.y - mouse.y) < d.r * 1.8 + 14;
@@ -504,11 +535,29 @@ function mountPreview(canvas, type) {
   }, -Math.PI / 4);
 }
 
+// Additive-looking pools of light on the low-resolution pixel grid.
+function glow(x, y, radius, color, strength) {
+  for (let j = -radius; j <= radius; j++) {
+    for (let i = -radius; i <= radius; i++) {
+      const light = 1 - (i * i + j * j) / (radius * radius);
+      if (light > 0) pset(x + i, y + j, color, strength * light * light);
+    }
+  }
+}
+
 function drawDefenses() {
   for (const d of defenses) {
     if (game.placement?.unit === d) continue;
     const x = Math.round((CX + d.x) / PX), y = Math.round((CY + d.y) / PX);
     const firing = game.t < d.flashUntil;
+    const orbit = Math.atan2(d.y, d.x);
+    const radius = hypot(d.x, d.y) / PX;
+    const light = d.type === 'turret' ? C.cyan : C.orange;
+    for (let j = 8; j <= 24; j++) {
+      const phase = orbit - j / radius;
+      pset(CX / PX + radius * Math.cos(phase), CY / PX + radius * Math.sin(phase), light, (25 - j) / 23);
+    }
+    if (firing) glow(x + Math.cos(d.fireAngle) * 9, y + Math.sin(d.fireAngle) * 9, 12, light, 0.62);
     const target = d.type === 'turret' && !firing ? nearestThreat(d) : null;
     let angle = target ? Math.atan2(target.y - d.y, target.x - d.x) : Math.atan2(d.y, d.x);
     if (firing) angle = d.fireAngle;
@@ -519,8 +568,15 @@ function drawDefenses() {
   }
   for (const m of projectiles) {
     const x = (CX + m.x) / PX, y = (CY + m.y) / PX;
-    const angle = Math.atan2(m.target.y - m.y, m.target.x - m.x);
+    const angle = m.angle;
     const dx = Math.cos(angle), dy = Math.sin(angle);
+    if (m.type === 'turret') {
+      glow(x, y, 6, C.cyan, 0.5);
+      pline(x - dx * 10, y - dy * 10, x, y, C.cyan, 0.85);
+      pline(x - dx * 3, y - dy * 3, x, y, C.white);
+      continue;
+    }
+    glow(x - 4 * dx, y - 4 * dy, 9, C.orange, 0.6);
     for (let i = -12; i <= 3; i++) {
       const color = i < -5 ? C.orange : i < -2 ? C.yellow : i < 2 ? C.white : C.red;
       pset(x + dx * i, y + dy * i, color, Math.min(1, (i + 13) / 9));
@@ -706,17 +762,27 @@ function drawGuideRings() {
     for (const radius of [DEFENSE_RADIUS, MAX_PLACEMENT_RADIUS]) {
       pring(CX / PX, CY / PX, radius / PX, C.cyan, 0.8, 5);
     }
+    const drag = game.placement;
+    if (drag.valid) pring(CX / PX, CY / PX, hypot(drag.x, drag.y) / PX, C.green, 0.6);
     return;
   }
   const fl = clamp(game.flash, 0, 1) > 0.2;
-  if (fl || defenses.length) pring(CX / PX, CY / PX, DEFENSE_RADIUS / PX, fl ? C.red : C.cyan, fl ? 0.95 : 0.22);
+  if (fl) pring(CX / PX, CY / PX, DEFENSE_RADIUS / PX, C.red, 0.95);
+  else if (defenses.some(d => !d.fixed)) pring(CX / PX, CY / PX, DEFENSE_RADIUS / PX, C.cyan, 0.22);
   pring(CX / PX, CY / PX, SATELLITE_RADIUS / PX, C.cyan, 0.12);
 }
 function drawFXWorld() {
   for (const f of fx) {
     const k = f.t / f.life;
     if (f.type === 'beam') {
-      pline(f.x / PX, f.y / PX, f.tx / PX, f.ty / PX, C.cyan, (1 - k) * 0.65);
+      const x = f.x / PX, y = f.y / PX, tx = f.tx / PX, ty = f.ty / PX;
+      const angle = Math.atan2(ty - y, tx - x);
+      for (let i = -4; i <= 4; i++) {
+        const dx = -Math.sin(angle) * i, dy = Math.cos(angle) * i;
+        pline(x + dx, y + dy, tx + dx, ty + dy, i ? C.cyan : C.white, (1 - k) / (1 + i * i));
+      }
+      glow(tx, ty, 21, C.cyan, 0.85 * (1 - k));
+      glow(x, y, 12, C.white, 0.75 * (1 - k));
     } else if (f.type === 'ring') pring(f.x / PX, f.y / PX, (f.r0 + (f.r1 - f.r0) * k) / PX, f.col, k < 0.5 ? 0.9 : 0.45);
     else if (f.type === 'shock') {
       const r = (20 + 120 * k) / PX, col = k < 0.3 ? C.white : k < 0.6 ? C.amber : C.red;
@@ -725,10 +791,38 @@ function drawFXWorld() {
     }
   }
 }
-function render() {
-  if (!bg || !earthMap) { ctx.fillStyle = '#05060e'; ctx.fillRect(0, 0, W, H); return; }
-  P.set(bg);
-  drawStars();
+const reducedEffects = matchMedia('(prefers-reduced-motion: reduce)');
+
+function drawCollapse() {
+  const t = game.collapseTime, blast = Math.max(0, t - 0.38);
+  const x = CX / PX, y = CY / PX;
+  glow(x, y, 100, [6, 4, 28], Math.min(1.3, blast * 3));
+  // Keep the selected planet's actual terrain on the expanding fragments.
+  drawPlanet(game.planet, (px, py, color, alpha = 1) => {
+    const dx = px - x, dy = py - y;
+    const tileX = Math.floor((dx + Math.sin(dy * 0.6) * 1.6) / 5);
+    const tileY = Math.floor((dy + Math.cos(dx * 0.8) * 1.8) / 5);
+    const seed = hash3(tileX, tileY, 0, 73);
+    const speed = Math.sqrt(blast) * (3 + seed * 10);
+    const hot = seed < t * 1.6 && (dx % 5 === 0 || dy % 5 === 0);
+    pset(px + (tileX * 5 + 2) * speed, py + (tileY * 5 + 2) * speed,
+      hot ? C.orange : color, alpha * Math.max(0, 1 - blast / 2.1));
+  });
+  const heat = Math.min(t / 0.38, 1) * Math.max(0, 1 - blast);
+  glow(x, y, 60 + Math.floor(80 * blast), C.orange, heat);
+  glow(x, y, 35 + Math.floor(36 * blast), C.yellow, heat);
+  glow(x, y, 20, C.white, heat);
+  for (let i = 0; i < 55; i++) {
+    const a = i * 2.4, speed = 80 + 340 * hash3(i, 0, 0, 11);
+    const r = 7 + blast * speed, tail = r - 8 - 22 * heat;
+    pline(x + Math.cos(a) * tail, y + Math.sin(a) * tail,
+      x + Math.cos(a) * r, y + Math.sin(a) * r, i % 3 ? C.orange : C.white, heat);
+  }
+  drawFXWorld();
+  drawParticles();
+}
+
+function drawPlayfield() {
   if (game.state === 'play') drawGuideRings();
   for (const d of debris) drawTrail(d);
   drawFXWorld();
@@ -739,14 +833,30 @@ function render() {
   drawPrediction(dragPreview);
   drawParticles();
   drawPlacement();
+}
+
+function render() {
+  if (!bg || !earthMap) { ctx.fillStyle = '#05060e'; ctx.fillRect(0, 0, W, H); return; }
+  P.set(bg);
+  drawStars();
+  if (game.state === 'collapse') drawCollapse();
+  else drawPlayfield();
   bctx.putImageData(fb, 0, 0);
   let ox = 0, oy = 0;
-  if (game.shake > 0) { const m = Math.ceil(game.shake * game.shake * 3); ox = Math.round(rand(-m, m)); oy = Math.round(rand(-m, m)); }
+  if (game.shake > 0 && !reducedEffects.matches) { const m = Math.ceil(game.shake * game.shake * 3); ox = Math.round(rand(-m, m)); oy = Math.round(rand(-m, m)); }
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = '#05060e'; ctx.fillRect(0, 0, W, H);
   ctx.drawImage(buf, ox * PX, oy * PX, BW * PX, BH * PX);
-  if (game.flash > 0) { // stepped impact flash
+  if (game.flash > 0 && !reducedEffects.matches) { // stepped impact flash
     ctx.fillStyle = 'rgba(255,70,84,' + game.flash * 0.22 + ')';
+    ctx.fillRect(0, 0, W, H);
+  }
+  if (game.state === 'play' && game.hull < 30) {
+    const warning = ctx.createRadialGradient(CX, CY, 240, CX, CY, HALF_DIAG);
+    const pulse = reducedEffects.matches ? 0 : 0.09 * Math.cos(clock * 4);
+    warning.addColorStop(0, 'transparent');
+    warning.addColorStop(1, 'rgba(255,40,52,' + (0.26 + pulse) + ')');
+    ctx.fillStyle = warning;
     ctx.fillRect(0, 0, W, H);
   }
 }

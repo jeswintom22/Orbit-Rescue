@@ -34,9 +34,7 @@ function rewardNotice(label, points) {
 }
 const game = { state: 'menu' };
 
-function spawnWave(i) {
-  const wv = WAVES[Math.min(i, WAVES.length - 1)];
-  const count = Math.min(7, wv.n + Math.floor(Math.max(0, i - 3) / 2));
+function makeRoom(count) {
   // Keep recent rocks for bank shots. Retire the oldest safe orbits to
   // bound the cost of the pairwise trajectory forecast on long runs.
   if (debris.length + count > 16) {
@@ -44,6 +42,12 @@ function spawnWave(i) {
       .slice(0, debris.length + count - 16);
     debris = debris.filter(d => !retiring.includes(d));
   }
+}
+
+function spawnWave(i) {
+  const wv = WAVES[Math.min(i, WAVES.length - 1)];
+  const count = Math.min(7, wv.n + Math.floor(Math.max(0, i - 3) / 2));
+  makeRoom(count);
   for (let k = 0; k < count; k++) {
     const d = makeDebris(debris.length, wv.tf * rand(0.9, 1.1), wv.rf * rand(0.9, 1.1));
     d.danger = classify(d, d.vx, d.vy);
@@ -51,19 +55,67 @@ function spawnWave(i) {
     debris.push(d);
   }
   game.wave = i + 1;
+  game.titan = null;
+  game.bossIncoming = false;
   game.waveFlash = 1.6;
   game.breakLeft = null;
+}
+
+function spawnTitan() {
+  const tier = Math.min(5, game.cleared / 10);
+  makeRoom(3);
+  for (const radius of [30 + 2 * tier, 12, 12]) {
+    // Leave space for a deliberate bank shot, even on a crowded field.
+    let rock;
+    for (let i = 0; i < 24; i++) {
+      rock = makeDebris(debris.length, 0.08, 0.32 + tier * 0.06, radius);
+      if (debris.every(d => !overlapping(rock, d))) break;
+    }
+    if (radius > 12) {
+      game.titan = rock;
+      rock.rotV *= 0.35;
+      fxRing(CX + rock.x, CY + rock.y, 110, radius * DEBRIS_VIS, C.red, 0.55);
+    }
+    rock.danger = classify(rock, rock.vx, rock.vy);
+    rock.wasThreat = true;
+    debris.push(rock);
+  }
+  game.bossIncoming = false;
+  game.breakLeft = null;
+  game.shake = 0.7;
+  tone(65, 1, 0.32, 'triangle');
 }
 
 function advanceWaves(dt) {
   if (game.breakLeft !== null) {
     game.breakLeft -= dt;
-    if (game.breakLeft <= 0) spawnWave(game.wave);
+    if (game.breakLeft <= 0) {
+      if (game.bossIncoming) spawnTitan();
+      else spawnWave(game.wave);
+    }
   } else if (!debris.some(d => d.danger === 'red')) {
-    game.cleared++;
-    resupply(game);
     game.breakLeft = 2;
-    sfxChime();
+    const boss = game.titan;
+    if (boss) {
+      // A boss is a bonus encounter. Never advance the wave or reload twice.
+      if (boss.impacted) return;
+      game.bosses++;
+      if (boss.alive) {
+        if (boss === locked) cancelAim();
+        boss.alive = false;
+        debris = debris.filter(d => d !== boss);
+        burst(CX + boss.x, CY + boss.y, 55, [C.cyan, C.white, C.green], 50, 270);
+        fxRing(CX + boss.x, CY + boss.y, 40, 135, C.green, 0.55);
+      }
+      sfxWin();
+    } else {
+      game.cleared++;
+      resupply(game);
+      game.bossIncoming = game.cleared % 10 === 0;
+      if (game.bossIncoming) {
+        for (let i = 0; i < 3; i++) tone(220 - i * 33, 0.5, 0.13, 'sawtooth', i * 0.5);
+      } else sfxChime();
+    }
   }
 }
 
@@ -74,7 +126,7 @@ function nudge(d, impulse, playerDriven = true) {
   if (playerDriven) d.playerDriven = true;
   d.dangerChecked = false;
   const exhaust = Math.atan2(-impulse.y, -impulse.x);
-  coneBurst(CX + d.x, CY + d.y, exhaust, 0.5, 12, C.cyan, 160, 0.45);
+  coneBurst(CX + d.x, CY + d.y, exhaust, 0.5, playerDriven ? 15 : 4, C.cyan, 160, playerDriven ? 0.45 : 0.2);
 }
 
 // Leave enough room for Saturn's rings and a fully extended turret barrel.
@@ -86,9 +138,9 @@ function makeDefenses(levels, pads) {
     const turret = unit < 3, level = unit % 3 + 1;
     if (level > levels[turret ? 'turret' : 'missile']) continue;
     const angle = TAU * pad / 6 - Math.PI / 2;
-    out.push({ type: turret ? 'turret' : 'missile', level, fixed: false, range: turret ? 420 : 700,
+    out.push({ type: turret ? 'turret' : 'missile', fixed: false, range: turret ? 260 : 345,
       x: Math.cos(angle) * DEFENSE_RADIUS, y: Math.sin(angle) * DEFENSE_RADIUS,
-      cooldown: turret ? 1.2 + level * 0.35 : 2.4 + level * 0.55 });
+      cooldown: 0.4 + level * 0.14 });
   }
   return out;
 }
@@ -106,73 +158,115 @@ function placeDefense(unit, x, y) {
   return true;
 }
 
+// Circular orbits use the same softened gravity as the rocks. Placement
+// locks the chosen orbit for this run, while the mount keeps travelling.
+function orbitDefense(unit, dt) {
+  const r2 = Math.max(unit.x * unit.x + unit.y * unit.y, SOFT2);
+  const angle = dt * Math.sqrt(G / (r2 * Math.sqrt(r2)));
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const x = unit.x * cos - unit.y * sin;
+  unit.y = unit.x * sin + unit.y * cos;
+  unit.x = x;
+}
+
+function clearShot(from, to) {
+  const dx = to.x - from.x, dy = to.y - from.y;
+  const t = clamp(-(from.x * dx + from.y * dy) / (dx * dx + dy * dy || 1), 0, 1);
+  return hypot(from.x + dx * t, from.y + dy * t) > EARTH_R;
+}
+
 function nearestThreat(defense) {
   let nearest = null, distance = defense.range;
   for (const rock of debris) {
     if (!rock.alive || rock === locked || rock.danger !== 'red') continue;
-    if (defense.type === 'missile' && projectiles.some(m => m.target === rock)) continue;
     const separation = hypot(rock.x - defense.x, rock.y - defense.y);
-    if (separation <= distance) { nearest = rock; distance = separation; }
+    if (separation > distance || !clearShot(defense, rock)) continue;
+    if (defense.type === 'missile' && projectiles.some(m =>
+      m.type === 'missile' && m.source !== defense && m.target === rock)) continue;
+    nearest = rock;
+    distance = separation;
   }
   return nearest;
 }
 
-function destroyByMissile(d) {
-  if (!d || !d.alive) return;
-  d.alive = false;
-  game.destroyed++;
+function rockStrength(rock) {
+  if (rock === game.titan) return rock.r * 2;
+  return 9 + Math.ceil(rock.r / 2);
+}
+
+function defenseHit(shot) {
+  const d = shot.target, missile = shot.type === 'missile';
+  if (!d.alive) return;
   const x = CX + d.x, y = CY + d.y;
-  burst(x, y, 22, [C.white, C.yellow, C.orange, C.red], 50, 260);
-  fxRing(x, y, 8, 58, C.orange, 0.45);
-  rewardNotice('Intercept', 8);
-  sfxBoom();
+  d.damage = (d.damage || 0) + (missile ? 3 : 1);
+  d.hitFlash = 0.09;
+  if (d.damage >= rockStrength(d)) {
+    d.alive = false;
+    game.destroyed++;
+    burst(x, y, 32, [C.white, C.yellow, C.orange, C.red], 60, 290);
+    fxRing(x, y, 8, 66, C.orange, 0.38);
+    rewardNotice('Intercept', 8);
+    sfxBoom();
+    return;
+  }
+  if (missile) {
+    burst(x, y, 12, [C.yellow, C.orange, C.white], 45, 180);
+    fxRing(x, y, 6, 34, C.orange, 0.23);
+    sfxClank(65);
+  } else {
+    // A short volley can save a grazing shot. Head-on threats still need help.
+    const side = d.x * d.vy - d.y * d.vx < 0 ? -1 : 1;
+    const factor = side * 1.1 / (hypot(d.x, d.y) || 1);
+    nudge(d, { x: -d.y * factor, y: d.x * factor }, false);
+    d.danger = classify(d, d.vx, d.vy);
+  }
+}
+
+function fireBurst(unit, target) {
+  const turret = unit.type === 'turret';
+  if (!unit.rounds) unit.rounds = turret ? 5 : 2;
+  unit.rounds--;
+  unit.fireAngle = Math.atan2(target.y - unit.y, target.x - unit.x);
+  unit.flashUntil = game.t + 0.075;
+  projectiles.push({
+    type: unit.type, source: unit, x: unit.x, y: unit.y, target,
+    speed: turret ? 580 : 330, life: 1.8, angle: unit.fireAngle
+  });
+  unit.cooldown = unit.rounds ? (turret ? 0.115 : 0.32) : (turret ? 3.4 : 5.2);
+  if (turret) tone(540 + unit.rounds * 70, 0.07, 0.045, 'triangle');
+  else sfxWhoosh(0.35);
 }
 
 function updateDefenses(dt) {
-  if (game.practice) return;
-  for (const defense of defenses) {
-    if (defense === game.placement?.unit) continue;
-    defense.cooldown -= dt;
-    if (defense.cooldown > 0) continue;
-    const target = nearestThreat(defense);
-    if (!target) {
-      defense.cooldown = defense.type === 'turret' ? 0.4 : 0.8;
+  if (game.practice || !defenses.length) return;
+  for (const unit of defenses) {
+    orbitDefense(unit, dt);
+    if (unit === game.placement?.unit) continue;
+    unit.cooldown -= dt;
+    if (unit.cooldown > 0) continue;
+    const target = nearestThreat(unit);
+    if (target) fireBurst(unit, target);
+    else unit.cooldown = 0.1;
+  }
+  for (const shot of projectiles) {
+    shot.life -= dt;
+    const target = shot.target;
+    if (!target.alive || target === locked || target.danger !== 'red' || !clearShot(shot, target)) {
+      shot.life = 0;
       continue;
     }
-    if (defense.type === 'turret') {
-      const distance = hypot(target.x, target.y) || 1;
-      const side = target.x * target.vy - target.y * target.vx < 0 ? -1 : 1;
-      const impulse = { x: -target.y * side * 72 / distance, y: target.x * side * 72 / distance };
-      nudge(target, impulse, false);
-      target.danger = classify(target, target.vx, target.vy);
-      target.wasThreat = true;
-      defense.fireAngle = Math.atan2(target.y - defense.y, target.x - defense.x);
-      defense.flashUntil = game.t + 0.16;
-      fx.push({ type: 'beam', x: CX + defense.x, y: CY + defense.y, tx: CX + target.x, ty: CY + target.y, t: 0, life: 0.16 });
-      defense.cooldown = Math.max(1.2, 3.2 - defense.level * 0.45);
-    } else {
-      projectiles.push({ type: 'missile', x: defense.x, y: defense.y, target, speed: 310 + defense.level * 65, t: 0, life: 4 });
-      defense.cooldown = Math.max(2.4, 5.4 - defense.level * 0.7);
-      sfxWhoosh(0.7);
+    const dx = target.x - shot.x, dy = target.y - shot.y;
+    const distance = hypot(dx, dy) || 1;
+    const travel = Math.min(distance, shot.speed * dt);
+    shot.angle = Math.atan2(dy, dx);
+    shot.x += dx / distance * travel;
+    shot.y += dy / distance * travel;
+    if (distance - travel <= target.r * DEBRIS_VIS + 3) {
+      defenseHit(shot);
+      shot.life = 0;
     }
   }
-  for (const missile of projectiles) {
-    missile.t += dt;
-    const target = missile.target;
-    if (!target.alive || target === locked || target.danger !== 'red' || missile.t > missile.life) {
-      missile.dead = true;
-      continue;
-    }
-    const dx = target.x - missile.x, dy = target.y - missile.y, distance = hypot(dx, dy) || 1;
-    const travel = Math.min(distance, missile.speed * dt);
-    missile.x += dx / distance * travel;
-    missile.y += dy / distance * travel;
-    if (distance - travel <= target.r * DEBRIS_VIS + 8) {
-      destroyByMissile(target);
-      missile.dead = true;
-    }
-  }
-  projectiles = projectiles.filter(m => !m.dead);
+  projectiles = projectiles.filter(shot => shot.life > 0);
 }
 
 function fireWeapon(id) {
@@ -192,6 +286,7 @@ function fireWeapon(id) {
 }
 function hitEarth(d) {
   d.alive = false;
+  d.impacted = true;
   game.hull -= (10 + d.r) * (1 - game.levels.armor * 0.1);
   game.flash = 1;
   game.shake = 1;
@@ -250,6 +345,22 @@ function tickFX(dt) {
   fx = fx.filter(f => f.t < f.life);
 }
 
+function advanceCollapse(dt) {
+  const before = game.collapseTime;
+  game.collapseTime += dt;
+  game.flash = Math.max(0, game.flash - dt * 4);
+  game.shake = Math.max(0, game.shake - dt * 2);
+  if (before < 0.38 && game.collapseTime >= 0.38) {
+    game.shake = 1.6;
+    burst(CX, CY, 135, [C.white, C.yellow, C.orange, C.red], 130, 720);
+    fxRing(CX, CY, 38, 600, C.orange, 0.95);
+    fxRing(CX, CY, 32, 510, C.yellow, 0.85);
+    sfxBoom();
+    tone(55, 1.5, 0.32, 'triangle');
+  }
+  tickFX(dt);
+}
+
 function update(dt) { // dt is fixed DT; slow-mo runs fewer steps per frame
   game.t += dt;
   updateDefenses(dt);
@@ -260,6 +371,7 @@ function update(dt) { // dt is fixed DT; slow-mo runs fewer steps per frame
   for (const d of debris) {
     if (!d.alive) continue;
     step(d, dt);
+    if (d.hitFlash > 0) d.hitFlash -= dt;
     d.rot += d.rotV * dt;
     d.trail.push({ x: d.x, y: d.y });
     if (d.trail.length > TRAIL_LEN) d.trail.shift();

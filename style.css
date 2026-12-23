@@ -148,6 +148,23 @@ li::marker, #toggleAudio, #points { color: var(--mint) }
 dl { display: grid; grid-template-columns: auto auto; gap: 1.3em; padding: 1em 0; font-size: .9em; text-align: left }
 dd { margin: 0; text-align: right; color: var(--mint) }
 #mission { background: #04041c; text-transform: uppercase; touch-action: none }
+#mission:has(#loss:not([hidden])) :is(.hud, .status, #weapons) { visibility: hidden }
+#loss {
+  position: absolute; inset: 0; width: 100%; display: grid; align-content: center; justify-items: center;
+  gap: 20px; transform: none; filter: none; outline: none;
+  background: radial-gradient(ellipse, transparent 18%, #24041599);
+}
+#loss strong, #loss span, #loss small { animation: lossReveal .32s .85s both }
+#loss strong {
+  color: #ffdcc1; font-size: clamp(25px, 8vw, 86px); letter-spacing: .05em;
+  text-shadow: 0 .06em #ff5b36, 0 .13em #9d2139, 0 .19em #210a23;
+}
+#loss span { margin-top: 1em; font-size: clamp(10px, 1.5vw, 18px); text-shadow: 0 2px 4px black }
+#loss small { position: absolute; bottom: 10%; color: var(--gold); animation-delay: 1.3s }
+@keyframes lossReveal {
+  from { opacity: 0; transform: scale(1.35) }
+  to { opacity: 1; transform: scale(1) }
+}
 #game { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); image-rendering: pixelated; touch-action: none }
 #game.portrait { transform: translate(-50%,-50%) rotate(90deg) }
 .hud, .status {
@@ -168,6 +185,24 @@ dd { margin: 0; text-align: right; color: var(--mint) }
 #tank { background: #62c8ff }
 .run { position: absolute; left: 50%; transform: translateX(-50%); text-align: center }
 #wave { display: block; font-size: 1.5em; margin-bottom: .55em; font-weight: normal }
+#wave.titan { color: #ff9360; text-shadow: 0 3px #8b203e }
+#bossWarning {
+  position: absolute; top: 23%; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: .85em; padding: .65em 1em;
+  color: #fff0c9; text-shadow: 0 .12em #cf393c; white-space: nowrap;
+  background: linear-gradient(90deg, transparent, #500f28ed 20% 80%, transparent);
+  font-size: clamp(13px, min(3.6vw, 4dvh), 36px); pointer-events: none;
+}
+#bossWarning::before, #bossWarning::after {
+  content: ""; width: 3em; height: 1.1em;
+  background: repeating-linear-gradient(90deg,#ff6546 0 .42em,transparent .42em .72em);
+  transform: skew(-22deg);
+}
+#bossWarning::after { transform: scaleX(-1) skew(-22deg) }
+@media (prefers-reduced-motion: no-preference) {
+  #bossWarning::before, #bossWarning::after { animation: alarm .55s linear infinite }
+  @keyframes alarm { to { background-position: .72em 0 } }
+}
 #earned { color: var(--gold); font-size: .95em }
 #threats { color: #ff7772 }
 #threats.green { color: var(--mint) }

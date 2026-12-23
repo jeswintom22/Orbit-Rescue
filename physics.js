@@ -57,7 +57,7 @@ function resolvePair(a, b) {
   return -vn;
 }
 
-function makeDebris(idx, tangFrac, radFrac) {
+function makeDebris(idx, tangFrac, radFrac, radius) {
   // spawn on-screen: random point on ring, resampled until inside canvas
   let x, y, tries = 0;
   do {
@@ -72,7 +72,7 @@ function makeDebris(idx, tangFrac, radFrac) {
   const sgn = Math.random() < 0.5 ? 1 : -1;
   const vx = -uy * sgn * cs * tangFrac - ux * cs * radFrac;
   const vy =  ux * sgn * cs * tangFrac - uy * cs * radFrac;
-  const r = rand(5, 14);
+  const r = radius ?? rand(5, 14);
   // irregular outline: per-vertex radius multipliers, evenly spaced in angle
   const ks = [];
   for (let i = 0, nv = 7 + Math.floor(rand(0, 4)); i < nv; i++) ks.push(rand(0.7, 1.2));

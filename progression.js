@@ -19,11 +19,11 @@ const equipment = {
   },
   turret: {
     name: 'Orbit turret', prices: [35, 75, 125],
-    description: 'Add a turret that nudges threats sideways.',
+    description: 'Fire five-round bursts that chip and divert rocks.',
   },
   missile: {
     name: 'Missile bay', prices: [50, 105, 175],
-    description: 'Add a launcher that destroys threats.',
+    description: 'Launch pairs of heavy seeking missiles.',
   },
 };
 
@@ -129,8 +129,10 @@ function purchase(profile, id) {
   return true;
 }
 
+const TITAN_BONUS = 50;
 function runPoints(run) {
-  return run.cleared * 10 + run.diverted * 5 + run.strikes * 10 + (run.destroyed || 0) * 8;
+  return run.cleared * 10 + run.diverted * 5 + run.strikes * 10 +
+    (run.destroyed || 0) * 8 + (run.bosses || 0) * TITAN_BONUS;
 }
 
 function resupply(run) {

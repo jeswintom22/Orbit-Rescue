@@ -12,6 +12,7 @@ Open `index.html` in a modern browser. For a local web server, run `python -m ht
 
 - Choose **How to play → Practice shot** to try a collision with no time pressure. Drag from the marked asteroid toward the other one until the preview says **Both safe**, then release. Practice doesn't affect scores.
 - Choose **Start game** to begin. When the red threats clear, recover 32 fuel and face the next wave after a short break. Waves grow to seven new asteroids. At wave boundaries, older non-threatening rocks are retired as needed to keep the active field at 16 rocks.
+- After waves **10, 20, 30** and every ten thereafter, a **Titan** and two smaller asteroids attack. Deflect or destroy the Titan and clear the remaining threats for **50 extra points**. A Titan impact costs 42–50 hull before armor and forfeits the bonus. Each of the first five Titans is bigger and faster than the last. Boss encounters do not advance the wave counter or trigger a second resupply.
 - Hold an asteroid to slow time. Drag in the direction you want to push, then release. A full push costs 25 of your 100 fuel. Small nudges early in an orbit can save fuel.
 - A red dotted arc warns of an impact if nothing interferes. Amber means a close pass. Green means safe within the forecast. While aiming, cyan dots show the initial path and gold dots show the first asteroid you hit. The forecast simulates the current rocks and their subsequent collisions. New waves can change the outcome.
 - Press **Esc** to cancel a drag. Press **P**, press **Esc** when idle, or tap pause to pause and resume. Switching tabs pauses the game.
@@ -34,7 +35,7 @@ Unlocks happen automatically when a run ends. Your lifetime total counts every p
 
 ## Points and upgrades
 
-Earn 10 points per wave cleared, 5 per threat you turn into a miss, 10 extra when a player-driven collision deflects a threat, and 8 for an auto-defense missile kill. Each rock pays each reward at most once. Spending points leaves the high score intact. Choose **Best score** to see your top five runs.
+Earn 10 points per wave cleared, 5 per threat you turn into a miss, 10 extra when a player-driven collision deflects a threat, and 8 per asteroid destroyed by your defenses. Each rock pays each reward at most once. Spending points leaves the high score intact. Choose **Best score** to see your top five runs.
 
 Open **Shop** on the title screen or after a run. Purchases equip automatically. Points and upgrades are saved on this device in the current browser for this site. Clearing site data resets them.
 
@@ -44,14 +45,16 @@ Open **Shop** on the title screen or after a run. Purchases equip automatically.
 | Shockwave | Press **2** or tap **Pulse** to push all threats outward | 45 / 90 / 150 |
 | Fuel scoop | Recover 8 extra fuel per level after each wave | 20 / 45 / 80 |
 | Hull armor | Reduce impact damage by 10% per level | 30 / 60 / 110 |
-| Orbit turret | Placed around the planet and automatically nudges the nearest threat on a cooldown | 35 / 75 / 125 |
-| Missile bay | Placed around the planet and launches seeking missiles that destroy threats | 50 / 105 / 175 |
+| Orbit turret | Fires five-round bursts, chipping rocks and nudging them sideways | 35 / 75 / 125 |
+| Missile bay | Launches two seeking missiles per salvo | 50 / 105 / 175 |
 
 The cannon and shockwave each start with one charge per purchased level and regain one charge every three cleared waves, up to their capacity. Manual weapon shots cost no fuel. They change velocity, so gravity and asteroid collisions continue to affect the result.
 
 Each turret or missile bay starts on one of six orbital pads. Set your starting positions in **Shop → Layout**. During play, drag a defense between the dashed rings and release when its outline turns green. Each defense can move once per run. A red outline or a canceled drag leaves the move available. The next run restores your saved layout.
 
-Each defense tracks the closest threat within its own range. Turrets nudge asteroids sideways. Missile bays fire at separate targets and break off when a rock becomes safe or you grab it to aim.
+Placement locks a defense into a circular orbit for the run. Inner orbits are faster. The planet blocks shots, so watch for gaps in coverage while your weapons reload. Shots break off when you grab the target or it leaves the red threat state.
+
+The amber bar shows remaining asteroid strength. Ordinary rocks take 12–16 damage to destroy and Titans take 64–80. Each turret round deals 1 damage, each missile deals 3, and both weapons can chip away at the same rock. Use manual nudges and bank shots to save the planet when a volley falls short.
 
 ## Satellite skins
 
