@@ -21,9 +21,17 @@ function coneBurst(x, y, ang, spread, n, col, spd, life) {
                      life: rand(life * 0.6, life), t: 0, col, size: rand(1, 2.4) });
   }
 }
-// fx overlays: expanding rings, shockwaves (pixel layer) and floating text (HUD layer)
+// Combat effects stay on the pixel layer. Score notices share one HUD slot.
 function fxRing(x, y, r0, r1, col, life) { fx.push({ type: 'ring', x, y, r0, r1, col, t: 0, life }); }
-function fxText(x, y, str, col) { fx.push({ type: 'text', x, y, str, col, t: 0, life: 1.0 }); }
+function rewardNotice(label, points) {
+  if (game.practice) return;
+  const recent = game.notice;
+  if (recent && recent.until > game.t) {
+    points += recent.points;
+    if (recent.label !== label) label = 'Rescues';
+  }
+  game.notice = { label, points, until: game.t + 1 };
+}
 const game = { state: 'menu' };
 
 function spawnWave(i) {
@@ -69,6 +77,9 @@ function nudge(d, impulse, playerDriven = true) {
   coneBurst(CX + d.x, CY + d.y, exhaust, 0.5, 12, C.cyan, 160, 0.45);
 }
 
+// Leave enough room for Saturn's rings and a fully extended turret barrel.
+const DEFENSE_RADIUS = 114;
+const SATELLITE_RADIUS = 168;
 function makeDefenses(levels, pads) {
   const out = [];
   for (const [unit, pad] of pads.entries()) {
@@ -76,7 +87,7 @@ function makeDefenses(levels, pads) {
     if (level > levels[turret ? 'turret' : 'missile']) continue;
     const angle = TAU * pad / 6 - Math.PI / 2;
     out.push({ type: turret ? 'turret' : 'missile', level, range: turret ? 420 : 700,
-      x: Math.cos(angle) * EARTH_R * 1.65, y: Math.sin(angle) * EARTH_R * 1.65,
+      x: Math.cos(angle) * DEFENSE_RADIUS, y: Math.sin(angle) * DEFENSE_RADIUS,
       cooldown: turret ? 1.2 + level * 0.35 : 2.4 + level * 0.55 });
   }
   return out;
@@ -100,7 +111,7 @@ function destroyByMissile(d) {
   const x = CX + d.x, y = CY + d.y;
   burst(x, y, 22, [C.white, C.yellow, C.orange, C.red], 50, 260);
   fxRing(x, y, 8, 58, C.orange, 0.45);
-  fxText(x, y - 20, '+8 MISSILE', css(C.yellow));
+  rewardNotice('Intercept', 8);
   sfxBoom();
 }
 
@@ -121,8 +132,9 @@ function updateDefenses(dt) {
       nudge(target, impulse, false);
       target.danger = classify(target, target.vx, target.vy);
       target.wasThreat = true;
-      fx.push({ type: 'beam', x: CX + defense.x, y: CY + defense.y, tx: CX + target.x, ty: CY + target.y, t: 0, life: 0.18 });
-      fxText(CX + defense.x, CY + defense.y - 18, 'TURRET', css(C.cyan));
+      defense.fireAngle = Math.atan2(target.y - defense.y, target.x - defense.x);
+      defense.flashUntil = game.t + 0.16;
+      fx.push({ type: 'beam', x: CX + defense.x, y: CY + defense.y, tx: CX + target.x, ty: CY + target.y, t: 0, life: 0.16 });
       defense.cooldown = Math.max(1.2, 3.2 - defense.level * 0.45);
     } else {
       projectiles.push({ type: 'missile', x: defense.x, y: defense.y, target, speed: 310 + defense.level * 65, t: 0, life: 4 });
@@ -188,7 +200,6 @@ function onRockHit(a, b, spd) {
   if (a.playerDriven || b.playerDriven) {
     for (const d of [a, b]) if (d.danger === 'red') d.strikePending = true;
     a.playerDriven = b.playerDriven = true;
-    fxText(x, y - 14, 'SMASH!', css(C.yellow));
   }
 }
 const $ = id => document.getElementById(id);
@@ -245,7 +256,6 @@ function update(dt) { // dt is fixed DT; slow-mo runs fewer steps per frame
     if (hypot(d.x, d.y) < hitR(d)) { hitEarth(d); continue; }
     if (isGone(d)) { // escaped -> saved
       d.alive = false;
-      fxText(clamp(CX + d.x, 60, W - 60), clamp(CY + d.y, 110, H - 100), 'ESCAPED', css(C.cyan));
       if (d.wasGreen) tone(1568, 0.15, 0.06); else sfxChime();
       continue;
     }
@@ -257,6 +267,7 @@ function update(dt) { // dt is fixed DT; slow-mo runs fewer steps per frame
       d.classifyAt = CLASSIFY_PERIOD;
       if (d.nudged && !d.credited && d.danger !== 'red' && d.wasThreat) {
         game.diverted++;
+        rewardNotice('Diverted', 5);
         d.credited = true;
       }
       if (d.strikePending) {
@@ -265,15 +276,14 @@ function update(dt) { // dt is fixed DT; slow-mo runs fewer steps per frame
           if (!d.bonusPaid) {
             d.bonusPaid = true;
             game.strikes++;
+            rewardNotice('Deflection', 10);
           }
-          fxText(CX + d.x, CY + d.y - d.r * DEBRIS_VIS - 24, 'DEFLECT!', css(C.yellow));
           sfxDeflect();
         }
       }
       if (d.danger === 'green' && !d.wasGreen) {
         sfxChime();
-        fxRing(CX + d.x, CY + d.y, d.r * DEBRIS_VIS + 4, d.r * DEBRIS_VIS + 40, C.green, 0.5);
-        fxText(CX + d.x, CY + d.y - d.r * DEBRIS_VIS - 8, 'SAFE', css(C.green));
+        fxRing(CX + d.x, CY + d.y, d.r * DEBRIS_VIS + 4, d.r * DEBRIS_VIS + 20, C.green, 0.32);
       }
       d.wasGreen = d.danger === 'green';
     }
@@ -296,8 +306,8 @@ function update(dt) { // dt is fixed DT; slow-mo runs fewer steps per frame
   const sat = satellite;
   if (locked) { sat.tx = CX + locked.x; sat.ty = CY + locked.y - 48; }
   else {
-    sat.tx = CX + 148 * Math.cos(clock * 0.48);
-    sat.ty = CY + 148 * Math.sin(clock * 0.48);
+    sat.tx = CX + SATELLITE_RADIUS * Math.cos(clock * 0.48);
+    sat.ty = CY + SATELLITE_RADIUS * Math.sin(clock * 0.48);
   }
   sat.x += (sat.tx - sat.x) * Math.min(1, 4 * dt);
   sat.y += (sat.ty - sat.y) * Math.min(1, 4 * dt);

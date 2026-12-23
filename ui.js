@@ -83,13 +83,9 @@ function saveProfile() {
   try { localStorage.setItem(progressKey, JSON.stringify(profile)); }
   catch { persistent = false; }
 }
+let selectedUnit = null;
 function refreshShop(message) {
-  $('placements').hidden = !(profile.levels.turret || profile.levels.missile);
-  for (const select of $('padControls').querySelectorAll('select')) {
-    const unit = Number(select.dataset.unit);
-    select.parentElement.hidden = unit % 3 >= profile.levels[unit < 3 ? 'turret' : 'missile'];
-    select.value = profile.pads[unit];
-  }
+  $('shopViews').hidden = !(profile.levels.turret || profile.levels.missile);
   $('balance').textContent = profile.points + ' PTS AVAILABLE';
   $('wallet').textContent = profile.points + ' pts';
   for (const [id, item] of Object.entries(equipment)) {
@@ -103,50 +99,102 @@ function refreshShop(message) {
   }
   $('shopMessage').textContent = persistent ? message : 'Storage unavailable. Progress lasts until you close or reload this page.';
 }
-for (let unit = 0; unit < 6; unit++) {
-  const label = document.createElement('label');
-  label.textContent = (unit < 3 ? 'Turret ' : 'Missile bay ') + (unit % 3 + 1);
-  const select = document.createElement('select');
-  select.setAttribute('aria-label', label.textContent);
-  select.dataset.unit = unit;
-  for (let pad = 0; pad < 6; pad++) select.add(new Option('', pad));
-  select.onchange = () => {
-    if (persistent) profile = loadProfile();
-    if (!moveDefense(profile, unit, Number(select.value))) return refreshShop('Loadout updated.');
-    saveProfile();
-    refreshShop('Defense positions equipped for your next run.');
-  };
-  label.append(select);
-  $('padControls').append(label);
+function padUnit(pad) {
+  const unit = profile.pads.indexOf(pad);
+  const type = unit < 3 ? 'turret' : 'missile';
+  const level = unit % 3 + 1;
+  if (level > profile.levels[type]) return null;
+  return { unit, type, name: equipment[type].name + ' ' + level };
 }
-function labelPads() {
-  const directions = innerWidth < innerHeight
+
+function renderPads() {
+  const vertical = innerWidth < innerHeight;
+  const directions = vertical
     ? ['Right', 'Lower right', 'Lower left', 'Left', 'Upper left', 'Upper right']
     : ['Top', 'Upper right', 'Lower right', 'Bottom', 'Lower left', 'Upper left'];
-  for (const select of $('padControls').querySelectorAll('select')) {
-    for (const option of select.options) option.textContent = directions[option.value];
+  const buttons = $('padControls').querySelectorAll('button');
+  for (const [pad, button] of buttons.entries()) {
+    const angle = TAU * pad / 6 - (vertical ? 0 : Math.PI / 2);
+    button.style.left = 50 + 39 * Math.cos(angle) + '%';
+    button.style.top = 50 + 39 * Math.sin(angle) + '%';
+    const mount = padUnit(pad);
+    button.disabled = !mount && selectedUnit === null;
+    button.className = mount?.type || 'empty';
+    button.setAttribute('aria-pressed', mount?.unit === selectedUnit);
+    button.title = directions[pad] + ' · ' + (mount?.name || 'Empty pad');
+    button.setAttribute('aria-label', button.title);
+    const icon = button.querySelector('canvas');
+    icon.hidden = !mount;
+    if (mount) mountPreview(icon, mount.type);
+    button.querySelector('span').textContent = mount ? mount.unit % 3 + 1 : '+';
   }
 }
-labelPads();
-window.addEventListener('resize', labelPads);
+
+function choosePad(pad) {
+  if (persistent) profile = loadProfile();
+  const mount = padUnit(pad);
+  let message = 'Select a defense to move it.';
+  if (selectedUnit === null && mount) {
+    selectedUnit = mount.unit;
+    message = mount.name + ' selected. Choose another pad to move or swap.';
+  } else {
+    if (selectedUnit !== null && selectedUnit !== mount?.unit && moveDefense(profile, selectedUnit, pad)) {
+      saveProfile();
+      message = persistent ? 'Positions saved.' : 'Positions set for this session.';
+    }
+    selectedUnit = null;
+  }
+  renderPads();
+  $('shopMessage').textContent = message;
+}
+
+for (let pad = 0; pad < 6; pad++) {
+  const button = document.createElement('button');
+  button.innerHTML = '<canvas width="21" height="21" aria-hidden="true"></canvas><span></span>';
+  button.onclick = () => choosePad(pad);
+  $('padControls').append(button);
+}
+window.addEventListener('resize', () => {
+  if (!$('placements').hidden) renderPads();
+});
+function shopView(placing) {
+  selectedUnit = null;
+  $('items').hidden = placing;
+  $('placements').hidden = !placing;
+  $('showItems').setAttribute('aria-pressed', !placing);
+  $('showPads').setAttribute('aria-pressed', placing);
+  if (placing) {
+    planetPreview($('padPlanet'), profile.planet);
+    renderPads();
+  }
+  refreshShop(placing ? 'Select a defense, then choose a pad to move or swap.' :
+    'Arc and Pulse recharge every three waves. Defenses fire automatically.');
+}
+$('showItems').onclick = () => shopView(false);
+$('showPads').onclick = () => shopView(true);
 for (const [id, item] of Object.entries(equipment)) {
   const row = document.createElement('div');
   row.className = 'upgrade';
-  row.innerHTML = '<svg aria-hidden="true"><use href="#' + id + 'Icon"/></svg>' +
+  const mount = id === 'turret' || id === 'missile';
+  const art = mount ? '<canvas width="21" height="21" aria-hidden="true"></canvas>' :
+    '<svg aria-hidden="true"><use href="#' + id + 'Icon"/></svg>';
+  row.innerHTML = art +
     '<div><strong>' + item.name + ' <span id="level-' + id + '"></span></strong><p>' + item.description + '</p></div>' +
     '<button id="buy-' + id + '"></button>';
+  if (mount) mountPreview(row.querySelector('canvas'), id);
   row.querySelector('button').onclick = () => {
     if (persistent) profile = loadProfile();
     if (!purchase(profile, id)) return refreshShop('Balance updated.');
     saveProfile();
     sfxChime();
-    refreshShop(item.name + ' level ' + profile.levels[id] + ' equipped for your next run.');
+    refreshShop(mount ? item.name + ' deployed. Use Positions to move it.' :
+      item.name + ' level ' + profile.levels[id] + ' equipped.');
   };
   $('items').append(row);
 }
 function openShop() {
   if (persistent) profile = loadProfile();
-  refreshShop('Arc and Pulse recover one charge every three waves. Placed defenses fire automatically.');
+  shopView(false);
   showPanel('store', 'Upgrade shop', 'Start game', startGame);
 }
 $('shop').onclick = $('reportShop').onclick = openShop;
@@ -214,6 +262,7 @@ function showPanel(section, title, label, action) {
   $('reportShop').hidden = section !== 'report';
   $('back').textContent = section === 'paused' && !game.practice ? 'End run' : 'Main menu';
   panel.classList.toggle('shopping', section === 'store' || section === 'worlds');
+  panel.classList.toggle('storeOpen', section === 'store');
   if (!panel.open) panel.showModal();
   $('confirm').focus({ preventScroll: true });
   panel.scrollTop = 0;
@@ -221,9 +270,11 @@ function showPanel(section, title, label, action) {
 $('guide').onclick = () => showPanel('instructions', 'How to play', 'Start game', startGame);
 $('records').onclick = () => {
   const scores = loadScores();
-  $('ranking').replaceChildren(...scores.map(n => {
+  $('ranking').replaceChildren(...scores.map((n, index) => {
     const li = document.createElement('li');
-    li.textContent = padded(n);
+    const place = document.createElement('span');
+    place.textContent = '#' + (index + 1);
+    li.append(place, padded(n) + ' PTS');
     return li;
   }));
   if (!scores.length) $('ranking').textContent = 'No scores yet';
@@ -265,7 +316,7 @@ function begin(practice) {
     state: 'play', practice, planet: profile.planet, t: 0, hull: HULL_MAX, fuel: FUEL_MAX,
     levels, ammo: { cannon: levels.cannon, pulse: levels.pulse },
     diverted: 0, destroyed: 0, strikes: 0, wave: 0, cleared: 0, waveFlash: 0, breakLeft: null,
-    timeScale: 1, shake: 0, flash: 0, acc: 0, _emberT: 0,
+    timeScale: 1, shake: 0, flash: 0, acc: 0, _emberT: 0, notice: null,
   });
   defenses = practice ? [] : makeDefenses(levels, profile.pads);
   projectiles = [];
@@ -312,7 +363,7 @@ function pause() {
   game.state = 'pause';
   AC?.suspend();
   $('pauseTip').textContent = game.practice ? 'Practice shots do not earn points.' :
-    'End this run to bank ' + runPoints(game) + ' points. Purchases apply to future runs.';
+    game.planet + ' · Wave ' + game.wave + ' · ' + runPoints(game) + ' pts to bank';
   showPanel('paused', 'Paused', 'Resume', resume);
 }
 function resume() {
@@ -444,6 +495,7 @@ function hud() {
   $('health').style.backgroundColor = game.hull < 30 ? '#ff6965' : game.hull < 60 ? '#ffba40' : '';
   $('tank').style.width = percent(game.fuel);
   display('threats', threats + (threats === 1 ? ' threat' : ' threats'));
+  $('threats').classList.toggle('green', threats === 0);
   let tip = '';
   if (dragPreview) {
     const labels = { green: 'Safe', amber: 'Near miss', red: 'Impact' };
@@ -455,10 +507,13 @@ function hud() {
     tip += '  -' + dragDV.cost.toFixed(1) + ' fuel';
   } else if (readyToPractice()) tip = 'Drag the marked rock toward the other. Aim for two misses.';
   else if (game.practice) tip = 'Watch the paths after impact';
+  else if (game.notice && game.t < game.notice.until) tip = game.notice.label + ' +' + game.notice.points + ' pts';
   else if (game.breakLeft !== null) tip = 'Wave cleared! +10 pts';
   else if (game.fuel <= MAX_COST / MAX_DV) tip = 'Out of fuel';
-  else if (game.t < 5 && game.fuel === FUEL_MAX) tip = 'Drag an asteroid to aim. Release to nudge.';
+  else if (game.t < 5 && game.fuel === FUEL_MAX) tip = 'Drag a rock to aim. Release to push.';
   else if (game.waveFlash > 0) tip = 'Wave ' + game.wave + ' incoming';
+  $('tip').classList.toggle('reward', !dragPreview && !game.practice &&
+    (game.breakLeft !== null || game.t < game.notice?.until));
   display('tip', game.state === 'play' ? tip : '');
 }
 let last, frameId;

@@ -49,7 +49,7 @@ Open **Shop** on the title screen or after a run. Purchases equip automatically.
 
 The cannon and shockwave each start with one charge per purchased level and regain one charge every three cleared waves, up to their capacity. Manual weapon shots cost no fuel. They change velocity, so gravity and asteroid collisions continue to affect the result.
 
-Each turret or missile bay you buy occupies one of six orbital pads. Choose **Shop → Defense positions** to move a unit or swap two units before your next run. Each defense tracks the closest threat within its own range. Turrets nudge asteroids sideways. Missile bays fire at separate targets and break off when a rock becomes safe or you grab it to aim.
+Each turret or missile bay you buy occupies one of six orbital pads. Choose **Shop → Positions**, select a defense, then tap an empty pad to move it or another defense to swap them. Each defense tracks the closest threat within its own range. Turrets nudge asteroids sideways. Missile bays fire at separate targets and break off when a rock becomes safe or you grab it to aim.
 
 ## Deploy on Vercel
 

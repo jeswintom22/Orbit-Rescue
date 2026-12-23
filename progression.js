@@ -3,15 +3,15 @@
 const equipment = {
   cannon: {
     name: 'Arc cannon', prices: [25, 55, 100],
-    description: 'Push the closest threat sideways. Each level adds one shot.',
+    description: 'Push the closest threat sideways. +1 shot.',
   },
   pulse: {
     name: 'Shockwave', prices: [45, 90, 150],
-    description: 'Push all threats away from the planet. Each level adds one pulse.',
+    description: 'Push all threats outward. +1 pulse.',
   },
   fuel: {
     name: 'Fuel scoop', prices: [20, 45, 80],
-    description: 'Recover 8 extra fuel per wave for each level.',
+    description: 'Recover 8 more fuel after each wave.',
   },
   armor: {
     name: 'Hull armor', prices: [30, 60, 110],
@@ -19,11 +19,11 @@ const equipment = {
   },
   turret: {
     name: 'Orbit turret', prices: [35, 75, 125],
-    description: 'A placed auto-aim turret nudges the nearest threat on a cooldown.',
+    description: 'Add a turret that nudges threats sideways.',
   },
   missile: {
     name: 'Missile bay', prices: [50, 105, 175],
-    description: 'A placed battery launches seeking missiles that destroy threats.',
+    description: 'Add a launcher that destroys threats.',
   },
 };
 

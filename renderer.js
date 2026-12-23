@@ -393,7 +393,6 @@ function drawDebris(d) {
       pset(X, Y, ROCK[tone]);
     } else if (dist <= lim + 2 && ((X + Y) & 1) === 0) pset(X, Y, dc.d, 0.75); // dithered glow
   }
-  if (d.danger === 'green' && game.state === 'play') pring(cx, cy, R * 1.25 + 3, dc.c, 0.55, 2);
   const highlighted = game.practice ? readyToPractice() && d === debris[0] :
     hypot(CX + d.x - mouse.x, CY + d.y - mouse.y) < d.r * 1.8 + 14;
   if (d === locked || (!locked && highlighted)) {
@@ -432,29 +431,102 @@ function drawPrediction(pv) {
   }
 }
 
+// The shop and the playfield share the same pixel art and palette.
+const defenseArt = {
+  turret: [
+    '.....kkkkk.....',
+    '....kwwwick....',
+    '...kwiiibbdk...',
+    '..kiibdddbbdk..',
+    '.kkibkccckbdkk.',
+    'kwwbkccwcckbiik',
+    'kibdkcwwwckdbbk',
+    'kcbddkccckddack',
+    'kbbbdkkkkkdbbbk',
+    '.kkbiiwwwiibkk.',
+    '...kbbdddbbk...',
+    '....kkccckk....',
+    '......kkk......',
+  ],
+  missile: [
+    '...k.......k...',
+    '..kyk.....kyk..',
+    '.kyoak...kyoak.',
+    '.kooakk.kkooak.',
+    '.kwwwikkkiwwwk.',
+    '.kwibikdkibiwk.',
+    '.kwibkwwwkbiwk.',
+    'kkwibkiibkbiwkk',
+    'koyyokdddkoyyok',
+    'kooakkyyykkaook',
+    'kakkdbbibbdkkak',
+    '.kk.kdddddk.kk.',
+    '.....kkkkk.....',
+  ],
+};
+const hullColors = {
+  k: [7, 13, 43], d: [48, 59, 103], b: [89, 118, 169], i: [162, 200, 234],
+  w: C.white, c: [36, 219, 255], y: C.yellow, o: C.orange, a: [186, 58, 48],
+};
+
+function drawMount(type, put, angle, firing = false) {
+  const rows = defenseArt[type];
+  for (let y = 0; y < rows.length; y++) {
+    for (let x = 0; x < rows[y].length; x++) {
+      const color = hullColors[rows[y][x]];
+      if (color) put(x - 7, y - 6, color);
+    }
+  }
+  if (type !== 'turret') return;
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  const length = firing ? 8 : 10;
+  for (let i = 2; i <= length; i++) {
+    for (let j = -2; j <= 2; j++) {
+      const metal = j === -1 ? hullColors.i : j === 0 ? C.white : C.cyanD;
+      const color = Math.abs(j) === 2 ? hullColors.k : i >= length - 1 ? C.cyan : metal;
+      put(Math.round(i * dx - j * dy), Math.round(i * dy + j * dx), color);
+    }
+  }
+  if (firing) {
+    for (let i = -2; i <= 2; i++) {
+      put(Math.round(dx * 10) + i, Math.round(dy * 10), C.white);
+      put(Math.round(dx * 10), Math.round(dy * 10) + i, C.white);
+    }
+  }
+}
+
+function mountPreview(canvas, type) {
+  const context = canvas.getContext('2d');
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  drawMount(type, (x, y, color) => {
+    context.fillStyle = css(color);
+    context.fillRect(x + 10, y + 10, 1, 1);
+  }, -Math.PI / 4);
+}
+
 function drawDefenses() {
   for (const d of defenses) {
-    const x = (CX + d.x) / PX, y = (CY + d.y) / PX;
-    const target = nearestThreat(d);
-    const angle = target ? Math.atan2(target.y - d.y, target.x - d.x) : clock * 0.3;
-    const base = d.type === 'turret' ? C.cyan : C.orange;
-    pring(x, y, 7, base, 0.55, 2);
-    pset(x - 2, y - 2, [30, 35, 75]);
-    pset(x - 1, y - 1, base);
-    const len = d.type === 'turret' ? 8 : 6;
-    pline(x, y, x + Math.cos(angle) * len, y + Math.sin(angle) * len, base, 0.95);
-    if (d.type === 'missile') {
-      pset(x - 1, y + 2, C.yellow);
-      pset(x + 1, y + 2, C.yellow);
-    }
+    const x = Math.round((CX + d.x) / PX), y = Math.round((CY + d.y) / PX);
+    const firing = game.t < d.flashUntil;
+    const target = d.type === 'turret' && !firing ? nearestThreat(d) : null;
+    let angle = target ? Math.atan2(target.y - d.y, target.x - d.x) : Math.atan2(d.y, d.x);
+    if (firing) angle = d.fireAngle;
+    drawMount(d.type, (i, j, color) => {
+      if (portrait) pset(x + j, y - i, color);
+      else pset(x + i, y + j, color);
+    }, angle + (portrait ? Math.PI / 2 : 0), firing);
   }
   for (const m of projectiles) {
     const x = (CX + m.x) / PX, y = (CY + m.y) / PX;
-    const target = m.target;
-    const angle = target ? Math.atan2(target.y - m.y, target.x - m.x) : 0;
-    pset(x, y, C.white);
-    pset(x - Math.cos(angle) * 2, y - Math.sin(angle) * 2, C.orange);
-    pset(x - Math.cos(angle) * 3, y - Math.sin(angle) * 3, C.yellow, 0.8);
+    const angle = Math.atan2(m.target.y - m.y, m.target.x - m.x);
+    const dx = Math.cos(angle), dy = Math.sin(angle);
+    for (let i = -12; i <= 3; i++) {
+      const color = i < -5 ? C.orange : i < -2 ? C.yellow : i < 2 ? C.white : C.red;
+      pset(x + dx * i, y + dy * i, color, Math.min(1, (i + 13) / 9));
+    }
+    for (const side of [-1, 1]) {
+      pset(x - 2 * dx + side * dy, y - 2 * dy - side * dx, C.orange);
+    }
   }
 }
 
@@ -509,15 +581,14 @@ function drawParticles() {
 }
 function drawGuideRings() {
   const fl = clamp(game.flash, 0, 1) > 0.2;
-  pring(CX / PX, CY / PX, (EARTH_R + 8) * AMBER_K / PX, fl ? C.red : C.cyan, fl ? 0.95 : 0.33, 3);
-  pring(CX / PX, CY / PX, 148 / PX, C.cyan, 0.18);
+  if (fl || defenses.length) pring(CX / PX, CY / PX, DEFENSE_RADIUS / PX, fl ? C.red : C.cyan, fl ? 0.95 : 0.22);
+  pring(CX / PX, CY / PX, SATELLITE_RADIUS / PX, C.cyan, 0.12);
 }
 function drawFXWorld() {
   for (const f of fx) {
     const k = f.t / f.life;
     if (f.type === 'beam') {
-      pline(f.x / PX, f.y / PX, f.tx / PX, f.ty / PX, C.cyan, 1 - k);
-      pline(f.x / PX, f.y / PX + 1, f.tx / PX, f.ty / PX + 1, C.white, 1 - k);
+      pline(f.x / PX, f.y / PX, f.tx / PX, f.ty / PX, C.cyan, (1 - k) * 0.65);
     } else if (f.type === 'ring') pring(f.x / PX, f.y / PX, (f.r0 + (f.r1 - f.r0) * k) / PX, f.col, k < 0.5 ? 0.9 : 0.45);
     else if (f.type === 'shock') {
       const r = (20 + 120 * k) / PX, col = k < 0.3 ? C.white : k < 0.6 ? C.amber : C.red;
@@ -526,38 +597,19 @@ function drawFXWorld() {
     }
   }
 }
-function ptext(str, x, y, size, col, align) {
-  ctx.font = size + 'px "Press Start 2P", monospace';
-  ctx.textAlign = align || 'left'; ctx.textBaseline = 'top';
-  const o = Math.max(2, size / 8);
-  ctx.fillStyle = '#05060e'; ctx.fillText(str, x + o, y + o);
-  ctx.fillStyle = col; ctx.fillText(str, x, y);
-}
-function drawFXText() {
-  for (const f of fx) {
-    if (f.type !== 'text') continue;
-    const k = f.t / f.life;
-    if (k > 0.7 && (Math.floor(clock * 10) & 1)) continue;
-    ctx.save();
-    ctx.translate(f.x, f.y);
-    if (portrait) ctx.rotate(-Math.PI / 2);
-    ptext(f.str, 0, -30 * k, 16, f.col, 'center');
-    ctx.restore();
-  }
-}
 function render() {
   if (!bg || !earthMap) { ctx.fillStyle = '#05060e'; ctx.fillRect(0, 0, W, H); return; }
   P.set(bg);
   drawStars();
   if (game.state === 'play') drawGuideRings();
-  drawPlanet(game.planet);
   for (const d of debris) drawTrail(d);
+  drawFXWorld();
+  drawPlanet(game.planet);
   drawSatellite();
   drawDefenses();
   for (const d of debris) drawDebris(d);
   drawPrediction(dragPreview);
   drawParticles();
-  drawFXWorld();
   bctx.putImageData(fb, 0, 0);
   let ox = 0, oy = 0;
   if (game.shake > 0) { const m = Math.ceil(game.shake * game.shake * 3); ox = Math.round(rand(-m, m)); oy = Math.round(rand(-m, m)); }
@@ -568,5 +620,4 @@ function render() {
     ctx.fillStyle = 'rgba(255,70,84,' + game.flash * 0.22 + ')';
     ctx.fillRect(0, 0, W, H);
   }
-  drawFXText();
 }
