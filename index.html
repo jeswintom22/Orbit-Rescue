@@ -84,6 +84,7 @@
         <li>Hold an asteroid to slow time.</li>
         <li>Drag in the direction you want to push. Longer drags use more fuel.</li>
         <li>Release to fire. Return to your starting point or press Esc to cancel.</li>
+        <li>Drag a turret or missile bay once per run. Release on green to lock it in place.</li>
       </ol>
       <p>Try hitting one rock with another. Follow the gold dots to see where the second rock will go.</p>
       <p>Earn <b>5 pts</b> per diversion, <b>10 extra</b> for a deflection, <b>8</b> per missile kill and <b>10</b> per wave. Bank points when your hull breaks or choose Pause → End run.</p>
@@ -98,10 +99,12 @@
     </section>
     <section id="store" hidden>
       <div id="balance"></div>
-      <div id="shopViews" hidden>
+      <div id="shopViews">
         <button id="showItems" aria-controls="items">Upgrades</button>
-        <button id="showPads" aria-controls="placements">Positions</button>
+        <button id="showSkins" aria-controls="skins">Skins</button>
+        <button id="showPads" aria-controls="placements">Layout</button>
       </div>
+      <div id="skins" hidden></div>
       <div id="placements" hidden>
         <div id="padControls" role="group" aria-label="Defense positions">
           <canvas width="84" height="50" id="padPlanet" aria-hidden="true"></canvas>

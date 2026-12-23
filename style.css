@@ -225,6 +225,26 @@ dialog.storeOpen { width: min(880px, 96vw) }
 #shopViews { display: flex; max-width: 400px; margin: 0 auto 14px; background: #080b25 }
 #shopViews button { flex: 1; min-height: 44px; font-size: .8em; color: var(--lilac); border-bottom: 3px solid #333b66 }
 #shopViews button[aria-pressed=true] { color: var(--mint); border-color: currentColor; background: #173054 }
+#skins { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px }
+#skins button {
+  display: grid; justify-items: center; align-content: center; gap: 10px;
+  background: radial-gradient(ellipse at 50% 30%, #293568, #0a102e 72%);
+  border: 2px solid #434b80; padding: 8px 4px 12px; font-size: .8em;
+}
+#skins canvas { width: min(90%, 125px); image-rendering: pixelated }
+#skins span {
+  display: grid; place-items: center; width: min(90%, 145px); min-height: 36px;
+  background: var(--gold); color: var(--ink); font-size: .9em; clip-path: var(--corners);
+}
+#skins :disabled span { color: var(--lilac); background: #282e57 }
+#skins [aria-pressed=true] { border-color: var(--mint) }
+#skins [aria-pressed=true] span { color: var(--mint); background: #133848 }
+@media (max-width: 570px) {
+  #skins { grid-template-columns: repeat(2, 1fr); gap: 6px }
+  #skins canvas { width: 85px }
+  #skins button { font-size: min(.78em, 2.5vw); gap: 7px }
+  #shopViews button { font-size: .73em }
+}
 #padControls {
   position: relative; margin: auto; width: min(100%, 350px, max(260px, 44dvh)); aspect-ratio: 1;
   background: radial-gradient(circle, #214682, transparent 68%);

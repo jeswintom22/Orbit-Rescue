@@ -85,7 +85,7 @@ function saveProfile() {
 }
 let selectedUnit = null;
 function refreshShop(message) {
-  $('shopViews').hidden = !(profile.levels.turret || profile.levels.missile);
+  $('showPads').hidden = !(profile.levels.turret || profile.levels.missile);
   $('balance').textContent = profile.points + ' PTS AVAILABLE';
   $('wallet').textContent = profile.points + ' pts';
   for (const [id, item] of Object.entries(equipment)) {
@@ -97,7 +97,36 @@ function refreshShop(message) {
     button.setAttribute('aria-label', item.name + (price === undefined ? ' max level' : ', buy for ' + price + ' points'));
     $('level-' + id).textContent = level + '/' + item.prices.length;
   }
+  if (!$('skins').hidden) refreshSkins();
   $('shopMessage').textContent = persistent ? message : 'Storage unavailable. Progress lasts until you close or reload this page.';
+}
+
+function refreshSkins() {
+  for (const { id, name, price } of satelliteSkins) {
+    const button = $('skin-' + id);
+    const equipped = profile.skin === id;
+    const owned = profile.ownedSkins.includes(id);
+    const label = equipped ? 'Equipped' : owned ? 'Equip' : 'Buy ' + price + ' pts';
+    button.querySelector('span').textContent = label;
+    button.setAttribute('aria-label', name + ', ' + label);
+    button.setAttribute('aria-pressed', equipped);
+    button.disabled = equipped || (!owned && profile.points < price);
+    skinPreview(button.querySelector('canvas'), id === 'classic' ? profile.planet : id);
+  }
+}
+for (const { id, name } of satelliteSkins) {
+  const button = document.createElement('button');
+  button.id = 'skin-' + id;
+  button.innerHTML = '<canvas width="25" height="15" aria-hidden="true"></canvas>' + name + '<span></span>';
+  button.onclick = () => {
+    if (persistent) profile = loadProfile();
+    if (!equipSkin(profile, id)) return refreshShop('Balance updated.');
+    saveProfile();
+    updatePlanetLabel();
+    refreshShop(name + ' equipped.');
+    sfxChime();
+  };
+  $('skins').append(button);
 }
 function padUnit(pad) {
   const unit = profile.pads.indexOf(pad);
@@ -157,21 +186,26 @@ for (let pad = 0; pad < 6; pad++) {
 window.addEventListener('resize', () => {
   if (!$('placements').hidden) renderPads();
 });
-function shopView(placing) {
+function shopView(view) {
   selectedUnit = null;
-  $('items').hidden = placing;
-  $('placements').hidden = !placing;
-  $('showItems').setAttribute('aria-pressed', !placing);
-  $('showPads').setAttribute('aria-pressed', placing);
-  if (placing) {
+  for (const button of $('shopViews').children) {
+    const section = button.getAttribute('aria-controls');
+    $(section).hidden = view !== section;
+    button.setAttribute('aria-pressed', view === section);
+  }
+  if (view === 'placements') {
     planetPreview($('padPlanet'), profile.planet);
     renderPads();
   }
-  refreshShop(placing ? 'Select a defense, then choose a pad to move or swap.' :
-    'Arc and Pulse recharge every three waves. Defenses fire automatically.');
+  refreshShop({
+    placements: 'Choose starting pads. You can drag each defense once during a run.',
+    skins: 'Buy once and equip on any planet. Planet match uses your world’s colors.',
+    items: 'Arc and Pulse recharge every three waves. Drag each defense once per run.',
+  }[view]);
 }
-$('showItems').onclick = () => shopView(false);
-$('showPads').onclick = () => shopView(true);
+$('showItems').onclick = () => shopView('items');
+$('showSkins').onclick = () => shopView('skins');
+$('showPads').onclick = () => shopView('placements');
 for (const [id, item] of Object.entries(equipment)) {
   const row = document.createElement('div');
   row.className = 'upgrade';
@@ -187,15 +221,15 @@ for (const [id, item] of Object.entries(equipment)) {
     if (!purchase(profile, id)) return refreshShop('Balance updated.');
     saveProfile();
     sfxChime();
-    refreshShop(mount ? item.name + ' deployed. Use Positions to move it.' :
+    refreshShop(mount ? item.name + ' deployed. Drag it once per run.' :
       item.name + ' level ' + profile.levels[id] + ' equipped.');
   };
   $('items').append(row);
 }
 function openShop() {
   if (persistent) profile = loadProfile();
-  shopView(false);
-  showPanel('store', 'Upgrade shop', 'Start game', startGame);
+  shopView('items');
+  showPanel('store', 'Shop', 'Start game', startGame);
 }
 $('shop').onclick = $('reportShop').onclick = openShop;
 $('cannon').onclick = () => fireWeapon('cannon');
@@ -208,7 +242,7 @@ function nextMilestone() {
 function updatePlanetLabel() {
   $('activePlanet').textContent = profile.planet;
   planetPreview($('activeGlobe'), profile.planet);
-  titleScene.select(profile.planet);
+  titleScene.select(profile.planet, profile.skin);
 }
 function refreshPlanets() {
   const next = planets.find(p => p.threshold > profile.lifetime);
@@ -310,13 +344,14 @@ function begin(practice) {
   particles = [];
   fx = [];
   if (persistent) profile = loadProfile();
-  satellite = makeSatellite(profile.planet);
+  satellite = makeSatellite(profile.skin === 'classic' ? profile.planet : profile.skin);
   const levels = practice ? readProgress(null).levels : { ...profile.levels };
   Object.assign(game, {
     state: 'play', practice, planet: profile.planet, t: 0, hull: HULL_MAX, fuel: FUEL_MAX,
     levels, ammo: { cannon: levels.cannon, pulse: levels.pulse },
     diverted: 0, destroyed: 0, strikes: 0, wave: 0, cleared: 0, waveFlash: 0, breakLeft: null,
     timeScale: 1, shake: 0, flash: 0, acc: 0, _emberT: 0, notice: null,
+    placement: null, placementTip: '', placementTipUntil: 0,
   });
   defenses = practice ? [] : makeDefenses(levels, profile.pads);
   projectiles = [];
@@ -396,7 +431,7 @@ window.addEventListener('keydown', e => {
     if (e.key === '1') fireWeapon('cannon');
     if (e.key === '2') fireWeapon('pulse');
     if (e.key === 'Escape') e.preventDefault();
-    if (e.key === 'Escape' && locked) cancelAim();
+    if (e.key === 'Escape' && (locked || game.placement)) cancelAim();
     else if (e.key === 'Escape' || e.key.toLowerCase() === 'p') pause();
   } else if ((e.key === 'Enter' || e.key === ' ') && e.target.tagName !== 'BUTTON') {
     e.preventDefault();
@@ -435,37 +470,83 @@ function nearest(p, touch) {
   }
   return best;
 }
+function defenseAt(p, touch) {
+  let nearest = null, distance = Math.max(20, (touch ? 24 : 14) / scale);
+  for (const unit of defenses) {
+    const gap = hypot(p.x - CX - unit.x, p.y - CY - unit.y);
+    if (gap < distance) { nearest = unit; distance = gap; }
+  }
+  return nearest;
+}
+function placementTip(message) {
+  game.placementTip = message;
+  game.placementTipUntil = game.t + 1.6;
+}
 function cancelAim() {
   if (pointer != null && canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer);
   locked = lockStart = dragPreview = pointer = null;
+  game.placement = null;
   game.timeScale = 1;
   canvas.style.cursor = 'default';
 }
 canvas.onpointerdown = e => {
-  if (game.state !== 'play' || locked || e.button !== 0 || !e.isPrimary || game.fuel <= MAX_COST / MAX_DV) return;
+  if (game.state !== 'play' || pointer != null || e.button !== 0 || !e.isPrimary) return;
   const p = point(e);
-  locked = nearest(p, e.pointerType !== 'mouse');
-  if (!locked) return;
+  const touch = e.pointerType !== 'mouse';
+  const unit = defenseAt(p, touch);
+  const rock = nearest(p, touch);
+  // Favor the closer sprite when the touch targets overlap.
+  if (unit && !unit.fixed && (!rock ||
+      hypot(p.x - CX - unit.x, p.y - CY - unit.y) < hypot(p.x - CX - rock.x, p.y - CY - rock.y))) {
+    game.placement = { unit, x: unit.x, y: unit.y, moved: false };
+    canvas.style.cursor = 'grabbing';
+  } else {
+    if (!rock || game.fuel <= MAX_COST / MAX_DV) {
+      if (unit?.fixed) placementTip('Locked until next run');
+      return;
+    }
+    locked = rock;
+    dragDV = thrust(0, 0, game.fuel);
+    canvas.style.cursor = 'crosshair';
+  }
   lockStart = p;
   pointer = e.pointerId;
   canvas.setPointerCapture(pointer);
   game.timeScale = SLOWMO;
-  dragDV = thrust(0, 0, game.fuel);
-  canvas.style.cursor = 'crosshair';
 };
 function aim(e) {
+  if (pointer != null && e.pointerId !== pointer) return;
   const p = point(e);
   Object.assign(mouse, p);
-  if (locked) {
-    if (pointer === e.pointerId) dragDV = thrust(p.x - lockStart.x, p.y - lockStart.y, game.fuel);
-  } else canvas.style.cursor = nearest(p, false) ? 'grab' : 'default';
+  const drag = game.placement;
+  if (drag) {
+    const dx = p.x - lockStart.x, dy = p.y - lockStart.y;
+    drag.x = drag.unit.x + dx;
+    drag.y = drag.unit.y + dy;
+    drag.moved = hypot(dx, dy) * scale >= 8;
+    drag.valid = drag.moved && canPlaceDefense(drag.unit, drag.x, drag.y);
+  } else if (locked) {
+    dragDV = thrust(p.x - lockStart.x, p.y - lockStart.y, game.fuel);
+  } else {
+    const unit = defenseAt(p, false);
+    canvas.style.cursor = nearest(p, false) || (unit && !unit.fixed) ? 'grab' : 'default';
+  }
 }
 canvas.onpointermove = aim;
 canvas.onpointercancel = canvas.onlostpointercapture = e => { if (e.pointerId === pointer) cancelAim(); };
 canvas.onpointerup = e => {
-  if (pointer !== e.pointerId || !locked) return;
+  if (pointer !== e.pointerId) return;
   aim(e);
-  if (dragDV.cost) {
+  const drag = game.placement;
+  if (drag) {
+    if (drag.moved && placeDefense(drag.unit, drag.x, drag.y)) {
+      placementTip('Locked until next run');
+      fxRing(CX + drag.x, CY + drag.y, 14, 30, C.green, 0.3);
+      sfxUi();
+    } else {
+      placementTip('Drag between the rings to place');
+    }
+  } else if (locked && dragDV.cost) {
     nudge(locked, dragDV);
     locked.danger = classify(locked, locked.vx, locked.vy);
     game.fuel = Math.max(0, game.fuel - dragDV.cost);
@@ -486,7 +567,7 @@ function hud() {
   display('earned', game.practice ? 'Practice' : game.planet + ' / ' + runPoints(game) + ' pts');
   for (const id of ['cannon', 'pulse']) {
     $(id).hidden = !game.levels[id];
-    $(id).disabled = !!locked || !threats || !game.ammo[id];
+    $(id).disabled = !!locked || !!game.placement || !threats || !game.ammo[id];
     display(id + 'Ammo', 'x' + game.ammo[id]);
   }
   display('hull', percent(game.hull));
@@ -497,7 +578,9 @@ function hud() {
   display('threats', threats + (threats === 1 ? ' threat' : ' threats'));
   $('threats').classList.toggle('green', threats === 0);
   let tip = '';
-  if (dragPreview) {
+  if (game.placement) {
+    tip = game.placement.valid ? 'Release to lock for this run' : 'Drag to a clear spot between rings';
+  } else if (dragPreview) {
     const labels = { green: 'Safe', amber: 'Near miss', red: 'Impact' };
     tip = labels[dragPreview.meDanger];
     if (dragPreview.struck) {
@@ -507,12 +590,14 @@ function hud() {
     tip += '  -' + dragDV.cost.toFixed(1) + ' fuel';
   } else if (readyToPractice()) tip = 'Drag the marked rock toward the other. Aim for two misses.';
   else if (game.practice) tip = 'Watch the paths after impact';
+  else if (game.t < game.placementTipUntil) tip = game.placementTip;
+  else if (game.t < 4 && defenses.some(d => !d.fixed)) tip = 'Drag each defense once per run';
   else if (game.notice && game.t < game.notice.until) tip = game.notice.label + ' +' + game.notice.points + ' pts';
   else if (game.breakLeft !== null) tip = 'Wave cleared! +10 pts';
   else if (game.fuel <= MAX_COST / MAX_DV) tip = 'Out of fuel';
   else if (game.t < 5 && game.fuel === FUEL_MAX) tip = 'Drag a rock to aim. Release to push.';
   else if (game.waveFlash > 0) tip = 'Wave ' + game.wave + ' incoming';
-  $('tip').classList.toggle('reward', !dragPreview && !game.practice &&
+  $('tip').classList.toggle('reward', !game.placement && !dragPreview && !game.practice &&
     (game.breakLeft !== null || game.t < game.notice?.until));
   display('tip', game.state === 'play' ? tip : '');
 }

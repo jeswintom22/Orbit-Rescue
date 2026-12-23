@@ -23,7 +23,7 @@ function createTitleScene(canvas) {
     bright: i % 19 === 0,
   }));
   let w, h, cx, cy, radius, portrait, sky, globe;
-  let active = false, planet = '', frame, last = 0, time = 0;
+  let active = false, planet = '', skinId = 'classic', frame, last = 0, time = 0;
   let pointerX = 0, pointerY = 0, panX = 0, panY = 0;
   let earth;
   const pixel = (x, y, color, size = 1) => {
@@ -189,16 +189,22 @@ function createTitleScene(canvas) {
     ctx.scale(scale, scale);
     const glint = Math.floor(time * 3) % 15;
     const blink = Math.sin(time * 7) > 0;
-    if (glint !== lastGlint || blink !== lastBlink || planet !== lastCraftSkin) {
-      drawCraft(glint, blink);
+    const design = skinId === 'classic' ? planet : skinId;
+    if (glint !== lastGlint || blink !== lastBlink || design !== lastCraftSkin) {
+      if (skinId === 'classic') drawCraft(glint, blink);
+      else skinPreview(customPreview, skinId, blink);
       lastGlint = glint;
       lastBlink = blink;
-      lastCraftSkin = planet;
+      lastCraftSkin = design;
     }
-    ctx.drawImage(craft, -24, -12);
+    if (skinId === 'classic') ctx.drawImage(craft, -24, -12);
+    else ctx.drawImage(customPreview, -25, -15, 50, 30);
     ctx.restore();
   }
 
+  const customPreview = document.createElement('canvas');
+  customPreview.width = 25;
+  customPreview.height = 15;
   const craft = document.createElement('canvas');
   craft.width = 48;
   craft.height = 18;
@@ -365,8 +371,9 @@ function createTitleScene(canvas) {
   document.addEventListener('visibilitychange', sync);
   reduced.addEventListener('change', sync);
   return {
-    select(name) {
-      if (name === planet) return;
+    select(name, skin) {
+      if (name === planet && skin === skinId) return;
+      skinId = skin;
       planet = name;
       globe = null;
       sync();

@@ -6,6 +6,29 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const vm = require('node:vm');
 
+test('only valid placements lock and each new run restores the saved pads', () => {
+  const context = vm.createContext({ assert });
+  for (const file of ['physics.js', 'progression.js', 'game.js']) {
+    vm.runInContext(readFileSync(join(__dirname, '..', file), 'utf8'), context);
+  }
+  vm.runInContext(`
+    const saved = readProgress(null);
+    saved.levels.turret = saved.levels.missile = 1;
+    defenses = makeDefenses(saved.levels, saved.pads);
+    const [turret, bay] = defenses;
+    assert.equal(placeDefense(turret, 0, 0), false);
+    assert.equal(placeDefense(turret, 300, 0), false);
+    assert.equal(placeDefense(turret, bay.x, bay.y), false);
+    assert.equal(placeDefense(turret, 160, 0), true);
+    assert.equal(placeDefense(turret, 210, 0), false);
+    assert.equal(turret.x, 160);
+    assert.equal(placeDefense(bay, -180, 0), true);
+    defenses = makeDefenses(saved.levels, saved.pads);
+    assert.equal(defenses[0].y, -DEFENSE_RADIUS);
+    assert.ok(defenses.every(unit => !unit.fixed));
+  `, context);
+});
+
 test('defense placements survive reload and missiles respect player rescues', () => {
   const context = vm.createContext({ assert, locked: null, C: {}, css: () => '',
     sfxWhoosh() {}, sfxBoom() {}, pick: list => list[0] });

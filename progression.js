@@ -27,6 +27,27 @@ const equipment = {
   },
 };
 
+const satelliteSkins = [
+  { id: 'classic', name: 'Planet match', price: 0 },
+  { id: 'ember', name: 'Ember', price: 40 },
+  { id: 'manta', name: 'Manta', price: 65 },
+  { id: 'orchid', name: 'Orchid', price: 90 },
+  { id: 'wasp', name: 'Wasp', price: 120 },
+  { id: 'aurora', name: 'Aurora', price: 160 },
+];
+
+function equipSkin(profile, id) {
+  const skin = satelliteSkins.find(item => item.id === id);
+  if (!skin) return false;
+  if (!profile.ownedSkins.includes(id)) {
+    if (profile.points < skin.price) return false;
+    profile.points -= skin.price;
+    profile.ownedSkins.push(id);
+  }
+  profile.skin = id;
+  return true;
+}
+
 const planets = [
   { name: 'Earth', threshold: 0 },
   { name: 'Mars', threshold: 100 },
@@ -91,6 +112,9 @@ function readProgress(raw) {
     }
   }
   selectPlanet(profile, data?.planet);
+  const owned = Array.isArray(data?.ownedSkins) ? data.ownedSkins : [];
+  profile.ownedSkins = satelliteSkins.filter(skin => !skin.price || owned.includes(skin.id)).map(skin => skin.id);
+  profile.skin = profile.ownedSkins.includes(data?.skin) ? data.skin : 'classic';
   const pads = data?.pads;
   profile.pads = Array.isArray(pads) && pads.length === 6 && new Set(pads).size === 6 &&
     pads.every(n => Number.isInteger(n) && n >= 0 && n < 6) ? pads : [...defaultPads];
@@ -138,5 +162,5 @@ function weaponShots(id, rocks) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { readProgress, purchase, runPoints, resupply, weaponShots, planets, selectPlanet, bankPoints };
+  module.exports = { readProgress, purchase, runPoints, resupply, weaponShots, planets, selectPlanet, bankPoints, equipSkin };
 }

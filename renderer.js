@@ -506,6 +506,7 @@ function mountPreview(canvas, type) {
 
 function drawDefenses() {
   for (const d of defenses) {
+    if (game.placement?.unit === d) continue;
     const x = Math.round((CX + d.x) / PX), y = Math.round((CY + d.y) / PX);
     const firing = game.t < d.flashUntil;
     const target = d.type === 'turret' && !firing ? nearestThreat(d) : null;
@@ -553,10 +554,120 @@ const SAT_SKINS = {
   Saturn:  { d: [220, 198, 154], b: [70, 77, 133],  B: [150, 185, 222], o: [255, 215, 118], s: [255, 252, 227], S: [138, 151, 181] },
   Neptune: { d: [144, 194, 221], b: [26, 38, 126],  B: [50, 123, 221],  o: [255, 137, 110], s: [224, 250, 255], S: [83, 117, 183] },
 };
+// Each line describes the port wing through the center column. Mirror it
+// to keep the silhouette crisp in the shop, on the title and during play.
+const customCraft = {
+  ember: {
+    colors: { s: C.white, B: C.yellow, b: C.orange, d: [217, 55, 44], S: [114, 30, 67], o: C.cyan },
+    rows: [
+      '..........s',
+      '.........sB',
+      '..b......Bb',
+      '..Bb....sbb',
+      '..sbb...Bdo',
+      '...Bbd.Bdoo',
+      '...sbbdBdoS',
+      '..Bbbbbsbbd',
+      '.BbddSSdBBB',
+      'bdSS...SdSd',
+      'S.......k.k',
+    ],
+  },
+  manta: {
+    colors: { s: C.white, B: [83,255,204], b: [13,162,166], d: [37,83,148], S: [33,42,102], o: C.yellow },
+    rows: [
+      '..........k',
+      '.........Bs',
+      'B.......BsB',
+      'BsB....sBBb',
+      '.BBsBBsBbdo',
+      '.bBBBBbbdoo',
+      '..bdddbbddd',
+      '..dSSSdbbbB',
+      '.bS....SdBB',
+      '.S......SdB',
+      '..........b',
+      '..........k',
+    ],
+  },
+  orchid: {
+    colors: { s: [255,241,255], B: [255,143,233], b: [215,75,196], d: [136,75,233], S: [76,39,148], o: C.yellow },
+    rows: [
+      '...ss.....k',
+      '..sBBb....B',
+      '.sBbbbd..bs',
+      '..bbddd.Sbs',
+      '...ddSSsBbo',
+      '.....Sdsboo',
+      '...BBbdsBbo',
+      '..sBbbd.Sbs',
+      '...bbdS..db',
+      '...ddS....d',
+      '....S.....k',
+    ],
+  },
+  wasp: {
+    colors: { s: C.white, B: [255,223,63], b: [249,146,26], d: [116,123,170], S: [51,46,85], o: [41,244,255] },
+    rows: [
+      '....s...k..',
+      '...sB...d.s',
+      '...Bb...sBB',
+      '..sBB..sBbo',
+      'sBBBBddBboo',
+      'bbSSSdddSSS',
+      'S.ssBddBBBB',
+      '..BbS..dSSS',
+      '..bS...dBBB',
+      '..S.....SSS',
+      '.........bo',
+      '..........k',
+    ],
+  },
+  aurora: {
+    colors: { s: C.white, B: [155,240,255], b: [64,165,255], d: [107,81,252], S: [64,52,174], o: [255,125,222] },
+    rows: [
+      '.......B..k',
+      '.....sB..Bs',
+      '...sBb..Bsb',
+      '..BBb..BsbS',
+      '.sbb..dbSoB',
+      'sBBBbbdSobs',
+      '.bbd..dbSoB',
+      '..ddS..BsbS',
+      '...dbb..Bsb',
+      '.....dB..Bs',
+      '.......B..k',
+    ],
+  },
+};
+
+function paintSatellite(id, put, blink) {
+  const craft = customCraft[id];
+  const rows = craft ? craft.rows : SAT_SPR;
+  const colors = craft ? craft.colors : SAT_SKINS[id];
+  for (let y = 0; y < rows.length; y++) {
+    for (let x = 0; x < rows[y].length; x++) {
+      const ch = rows[y][x];
+      const color = ch === 'k' && blink ? colors.s : colors[ch];
+      if (!color) continue;
+      put(x, y, color);
+      if (craft && x < 10) put(20 - x, y, color);
+    }
+  }
+}
+
+function skinPreview(canvas, id, blink = true) {
+  const context = canvas.getContext('2d');
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  paintSatellite(id, (x, y, color) => {
+    context.fillStyle = css(color);
+    context.fillRect(x + 2, y + 2, 1, 1);
+  }, blink);
+}
+
 function drawSatellite() {
   const s = satellite;
   if (!s) return;
-  const skin = SAT_SKINS[s.skin] || SAT_SKINS.Earth;
   const cx = Math.round(s.x / PX), cy = Math.round(s.y / PX);
   if (s.flame > 0) {
     const f = s.flame / 0.4, len = Math.round(3 + 7 * f), ca = Math.cos(s.flameAng), sa = Math.sin(s.flameAng);
@@ -565,12 +676,10 @@ function drawSatellite() {
       pset(cx + ca * (3 + t) - sa * j, cy + sa * (3 + t) + ca * j, t < 2 ? C.white : t < len * 0.6 ? C.cyan : C.cyanD, 1 - t / len * 0.5);
     }
   }
-  for (let j = 0; j < SAT_SPR.length; j++) for (let i = 0; i < SAT_SPR[j].length; i++) {
-    const ch = SAT_SPR[j][i];
-    if (ch === '.') continue;
-    const col = ch === 'k' ? (Math.floor(clock * 3) & 1 ? skin.s : null) : skin[ch];
-    if (col) pset(cx - 10 + i, cy - 6 + j, col);
-  }
+  paintSatellite(s.skin, (x, y, color) => {
+    if (portrait) pset(cx + y - 6, cy + 10 - x, color);
+    else pset(cx - 10 + x, cy - 6 + y, color);
+  }, Math.floor(clock * 3) & 1);
 }
 function drawParticles() {
   for (const p of particles) {
@@ -579,7 +688,26 @@ function drawParticles() {
     if (p.size > 2.2) { pset(x + 1, y, p.col, a); pset(x, y + 1, p.col, a); pset(x + 1, y + 1, p.col, a); }
   }
 }
+function drawPlacement() {
+  const drag = game.placement;
+  if (!drag) return;
+  const x = Math.round((CX + drag.x) / PX), y = Math.round((CY + drag.y) / PX);
+  const color = !drag.moved ? C.cyan : drag.valid ? C.green : C.red;
+  pring((CX + drag.unit.x) / PX, (CY + drag.unit.y) / PX, 9, C.cyan, 0.6, 3);
+  pring(x, y, 14, color, 1);
+  drawMount(drag.unit.type, (i, j, shade) => {
+    if (portrait) pset(x + j, y - i, shade);
+    else pset(x + i, y + j, shade);
+  }, -Math.PI / 4);
+}
+
 function drawGuideRings() {
+  if (game.placement) {
+    for (const radius of [DEFENSE_RADIUS, MAX_PLACEMENT_RADIUS]) {
+      pring(CX / PX, CY / PX, radius / PX, C.cyan, 0.8, 5);
+    }
+    return;
+  }
   const fl = clamp(game.flash, 0, 1) > 0.2;
   if (fl || defenses.length) pring(CX / PX, CY / PX, DEFENSE_RADIUS / PX, fl ? C.red : C.cyan, fl ? 0.95 : 0.22);
   pring(CX / PX, CY / PX, SATELLITE_RADIUS / PX, C.cyan, 0.12);
@@ -610,6 +738,7 @@ function render() {
   for (const d of debris) drawDebris(d);
   drawPrediction(dragPreview);
   drawParticles();
+  drawPlacement();
   bctx.putImageData(fb, 0, 0);
   let ox = 0, oy = 0;
   if (game.shake > 0) { const m = Math.ceil(game.shake * game.shake * 3); ox = Math.round(rand(-m, m)); oy = Math.round(rand(-m, m)); }

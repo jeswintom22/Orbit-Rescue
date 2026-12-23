@@ -2,7 +2,22 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { readProgress, purchase, runPoints, resupply, weaponShots, planets, selectPlanet, bankPoints } = require('../progression');
+const { readProgress, purchase, runPoints, resupply, weaponShots, planets, selectPlanet, bankPoints, equipSkin } = require('../progression');
+
+test('skin purchases persist and switching skins never spends points twice', () => {
+  const old = readProgress('{"points":40,"lifetime":120,"planet":"Mars"}');
+  assert.equal(old.skin, 'classic');
+  assert.equal(equipSkin(old, 'aurora'), false);
+  assert.equal(equipSkin(old, 'ember'), true);
+  const saved = readProgress(JSON.stringify(old));
+  assert.equal(saved.skin, 'ember');
+  assert.equal(equipSkin(saved, 'classic'), true);
+  assert.equal(equipSkin(saved, 'ember'), true);
+  assert.equal(saved.points, 0);
+  assert.equal(saved.lifetime, 120);
+  assert.equal(saved.planet, 'Mars');
+  assert.equal(readProgress('{"skin":"ember"}').skin, 'classic');
+});
 
 test('points reward wave clears, rescues and collision bonuses even when hull is lost', () => {
   assert.equal(runPoints({ cleared: 2, diverted: 3, strikes: 1, hull: 0 }), 45);

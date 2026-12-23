@@ -49,7 +49,13 @@ Open **Shop** on the title screen or after a run. Purchases equip automatically.
 
 The cannon and shockwave each start with one charge per purchased level and regain one charge every three cleared waves, up to their capacity. Manual weapon shots cost no fuel. They change velocity, so gravity and asteroid collisions continue to affect the result.
 
-Each turret or missile bay you buy occupies one of six orbital pads. Choose **Shop → Positions**, select a defense, then tap an empty pad to move it or another defense to swap them. Each defense tracks the closest threat within its own range. Turrets nudge asteroids sideways. Missile bays fire at separate targets and break off when a rock becomes safe or you grab it to aim.
+Each turret or missile bay starts on one of six orbital pads. Set your starting positions in **Shop → Layout**. During play, drag a defense between the dashed rings and release when its outline turns green. Each defense can move once per run. A red outline or a canceled drag leaves the move available. The next run restores your saved layout.
+
+Each defense tracks the closest threat within its own range. Turrets nudge asteroids sideways. Missile bays fire at separate targets and break off when a rock becomes safe or you grab it to aim.
+
+## Satellite skins
+
+Open **Shop → Skins** from the title screen or the run report. Planet match is free and follows your planet. Ember (40 points), Manta (65), Orchid (90), Wasp (120) and Aurora (160) work on every planet. Buying a skin equips it immediately. You can switch between owned skins for free. Purchases and your equipped skin are saved in this browser.
 
 ## Deploy on Vercel
 

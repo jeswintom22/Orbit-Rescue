@@ -86,11 +86,24 @@ function makeDefenses(levels, pads) {
     const turret = unit < 3, level = unit % 3 + 1;
     if (level > levels[turret ? 'turret' : 'missile']) continue;
     const angle = TAU * pad / 6 - Math.PI / 2;
-    out.push({ type: turret ? 'turret' : 'missile', level, range: turret ? 420 : 700,
+    out.push({ type: turret ? 'turret' : 'missile', level, fixed: false, range: turret ? 420 : 700,
       x: Math.cos(angle) * DEFENSE_RADIUS, y: Math.sin(angle) * DEFENSE_RADIUS,
       cooldown: turret ? 1.2 + level * 0.35 : 2.4 + level * 0.55 });
   }
   return out;
+}
+
+const MAX_PLACEMENT_RADIUS = 255;
+function canPlaceDefense(unit, x, y) {
+  const radius = hypot(x, y);
+  return !unit.fixed && radius >= DEFENSE_RADIUS - 1 && radius <= MAX_PLACEMENT_RADIUS &&
+    defenses.every(other => other === unit || hypot(other.x - x, other.y - y) >= 55);
+}
+
+function placeDefense(unit, x, y) {
+  if (!canPlaceDefense(unit, x, y)) return false;
+  Object.assign(unit, { x, y, fixed: true });
+  return true;
 }
 
 function nearestThreat(defense) {
@@ -118,6 +131,7 @@ function destroyByMissile(d) {
 function updateDefenses(dt) {
   if (game.practice) return;
   for (const defense of defenses) {
+    if (defense === game.placement?.unit) continue;
     defense.cooldown -= dt;
     if (defense.cooldown > 0) continue;
     const target = nearestThreat(defense);
@@ -162,7 +176,7 @@ function updateDefenses(dt) {
 }
 
 function fireWeapon(id) {
-  if (game.state !== 'play' || game.practice || locked || !game.ammo[id]) return;
+  if (game.state !== 'play' || game.practice || locked || game.placement || !game.ammo[id]) return;
   const shots = weaponShots(id, debris);
   if (!shots.length) return;
   game.ammo[id]--;
