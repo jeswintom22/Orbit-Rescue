@@ -1,5 +1,16 @@
 'use strict';
 
+// The selected planet gives the title craft a matching livery. These are
+// cosmetic only; every skin uses the same animated satellite flight path.
+const CRAFT_SKINS = {
+  Earth:   { frame:'#121334', trim:'#ffad32', panel:'#678df6', panelHi:'#dcf7ff', panelMid:'#4446ae', cellHi:'#7bdeff', cell:'#263fbc', cellLow:'#53acfd', cellDark:'#1c2f92', k:'#111537', d:'#595584', b:'#809ad0', w:'#ffffff', s:'#d5ecff', y:'#ffda48', o:'#ec8025', c:'#59f3ff', blink:'#ff7046' },
+  Mars:    { frame:'#29152c', trim:'#f6a34e', panel:'#d65a50', panelHi:'#ffe0c0', panelMid:'#7e3040', cellHi:'#ffb66d', cell:'#9e3548', cellLow:'#f47d59', cellDark:'#5b243b', k:'#351627', d:'#7e3f46', b:'#d56852', w:'#fff4dd', s:'#ffd4b0', y:'#ffc05c', o:'#e95f3c', c:'#ff9f61', blink:'#ffe06a' },
+  Venus:   { frame:'#302017', trim:'#ffe071', panel:'#e7a33e', panelHi:'#fff6b1', panelMid:'#986127', cellHi:'#fff09a', cell:'#c3792d', cellLow:'#f4c453', cellDark:'#70451f', k:'#352015', d:'#8b6031', b:'#d99a46', w:'#fff7c6', s:'#ffefad', y:'#ffe069', o:'#ee8e2c', c:'#a9f4d2', blink:'#fff1a1' },
+  Jupiter: { frame:'#251b35', trim:'#ffbd74', panel:'#ae70b7', panelHi:'#ffe5d0', panelMid:'#684084', cellHi:'#ffbd9d', cell:'#7f4b9a', cellLow:'#dc8bc3', cellDark:'#442b68', k:'#241a32', d:'#78566e', b:'#bd8ab5', w:'#fff1df', s:'#ffd9c2', y:'#ffcb73', o:'#e7894c', c:'#d9a7ff', blink:'#ff8c69' },
+  Saturn:  { frame:'#202945', trim:'#ffe08a', panel:'#8fb9df', panelHi:'#f8ffff', panelMid:'#536f9f', cellHi:'#d6ffff', cell:'#537faf', cellLow:'#a9e0f3', cellDark:'#344b7b', k:'#182038', d:'#747f9f', b:'#a6bdd8', w:'#ffffff', s:'#e9f7ff', y:'#ffe28b', o:'#e5a956', c:'#bbf4ff', blink:'#fff1a5' },
+  Neptune: { frame:'#111b43', trim:'#ff8f7a', panel:'#3478d7', panelHi:'#d9f7ff', panelMid:'#2b4e9e', cellHi:'#89eaff', cell:'#244fae', cellLow:'#4eb6ef', cellDark:'#182d78', k:'#111a3c', d:'#52699b', b:'#6094d6', w:'#eafcff', s:'#c5edff', y:'#ffd27b', o:'#f47766', c:'#67e7ff', blink:'#ff9b87' },
+};
+
 // All coordinates here are in the title canvas's low-resolution pixel grid.
 // This scene has its own clock and seeded scenery, independent of a run.
 function createTitleScene(canvas) {
@@ -178,10 +189,11 @@ function createTitleScene(canvas) {
     ctx.scale(scale, scale);
     const glint = Math.floor(time * 3) % 15;
     const blink = Math.sin(time * 7) > 0;
-    if (glint !== lastGlint || blink !== lastBlink) {
+    if (glint !== lastGlint || blink !== lastBlink || planet !== lastCraftSkin) {
       drawCraft(glint, blink);
       lastGlint = glint;
       lastBlink = blink;
+      lastCraftSkin = planet;
     }
     ctx.drawImage(craft, -24, -12);
     ctx.restore();
@@ -191,27 +203,28 @@ function createTitleScene(canvas) {
   craft.width = 48;
   craft.height = 18;
   const sprite = craft.getContext('2d');
-  let lastGlint, lastBlink;
+  let lastGlint, lastBlink, lastCraftSkin;
   function drawCraft(glint, blink) {
+    const skin = CRAFT_SKINS[planet] || CRAFT_SKINS.Earth;
     sprite.clearRect(0, 0, 48, 18);
     // Solar panel frames, cells and sun glints.
     const rect = (x, y, width, height, color) => {
       sprite.fillStyle = color;
       sprite.fillRect(x + 24, y + 12, width, height);
     };
-    rect(-12, -2, 24, 4, '#121334');
-    rect(-12, -1, 24, 2, '#ffad32');
+    rect(-12, -2, 24, 4, skin.frame);
+    rect(-12, -1, 24, 2, skin.trim);
     for (const x of [-23, 8]) {
-      rect(x - 1, -5, 17, 10, '#101331');
-      rect(x, -4, 15, 8, '#678df6');
-      rect(x, -4, 15, 1, '#dcf7ff');
-      rect(x, 3, 15, 1, '#4446ae');
+      rect(x - 1, -5, 17, 10, skin.frame);
+      rect(x, -4, 15, 8, skin.panel);
+      rect(x, -4, 15, 1, skin.panelHi);
+      rect(x, 3, 15, 1, skin.panelMid);
       for (let j = 0; j < 5; j++) {
-        rect(x + 1 + j * 3, -3, 2, 2, glint === j ? '#7bdeff' : '#263fbc');
-        rect(x + 1 + j * 3, 0, 2, 2, glint === j ? '#53acfd' : '#1c2f92');
+        rect(x + 1 + j * 3, -3, 2, 2, glint === j ? skin.cellHi : skin.cell);
+        rect(x + 1 + j * 3, 0, 2, 2, glint === j ? skin.cellLow : skin.cellDark);
       }
     }
-    const colors = { k:'#111537', d:'#595584', b:'#809ad0', w:'#ffffff', s:'#d5ecff', y:'#ffda48', o:'#ec8025', c:'#59f3ff' };
+    const colors = skin;
     const body = [
       '........w.......',
       '........b.......',
@@ -235,7 +248,7 @@ function createTitleScene(canvas) {
         if (row[i] !== '.') rect(i - 8, j - 11, 1, 1, colors[row[i]]);
       }
     });
-    if (blink) rect(-1, -12, 2, 2, '#ff7046');
+    if (blink) rect(-1, -12, 2, 2, skin.blink);
   }
 
   function asteroid(x, y, r, phase, hot) {

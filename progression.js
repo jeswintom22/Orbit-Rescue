@@ -7,7 +7,7 @@ const equipment = {
   },
   pulse: {
     name: 'Shockwave', prices: [45, 90, 150],
-    description: 'Push all threats away from Earth. Each level adds one pulse.',
+    description: 'Push all threats away from the planet. Each level adds one pulse.',
   },
   fuel: {
     name: 'Fuel scoop', prices: [20, 45, 80],
@@ -16,6 +16,14 @@ const equipment = {
   armor: {
     name: 'Hull armor', prices: [30, 60, 110],
     description: 'Reduce impact damage by 10% per level.',
+  },
+  turret: {
+    name: 'Orbit turret', prices: [35, 75, 125],
+    description: 'A placed auto-aim turret nudges the nearest threat on a cooldown.',
+  },
+  missile: {
+    name: 'Missile bay', prices: [50, 105, 175],
+    description: 'A placed battery launches seeking missiles that destroy threats.',
   },
 };
 
@@ -27,6 +35,21 @@ const planets = [
   { name: 'Saturn', threshold: 850 },
   { name: 'Neptune', threshold: 1300 },
 ];
+
+// Indexed by unit: three turrets followed by three missile bays. Values are
+// orbital pads counted clockwise from twelve o'clock.
+const defaultPads = [0, 2, 4, 3, 5, 1];
+
+function moveDefense(profile, unit, pad) {
+  if (!Number.isInteger(unit) || unit < 0 || unit >= 6 ||
+      !Number.isInteger(pad) || pad < 0 || pad >= 6) return false;
+  const type = unit < 3 ? 'turret' : 'missile';
+  if (unit % 3 >= profile.levels[type]) return false;
+  const other = profile.pads.indexOf(pad);
+  profile.pads[other] = profile.pads[unit];
+  profile.pads[unit] = pad;
+  return true;
+}
 
 function selectPlanet(profile, name) {
   const planet = planets.find(p => p.name === name);
@@ -47,6 +70,7 @@ function bankPoints(profile, points) {
 const legacyPrices = {
   cannon: [25, 55, 100], pulse: [45, 90, 150],
   fuel: [20, 45, 80], armor: [30, 60, 110],
+  turret: [35, 75, 125], missile: [50, 105, 175],
 };
 
 function readProgress(raw) {
@@ -67,6 +91,9 @@ function readProgress(raw) {
     }
   }
   selectPlanet(profile, data?.planet);
+  const pads = data?.pads;
+  profile.pads = Array.isArray(pads) && pads.length === 6 && new Set(pads).size === 6 &&
+    pads.every(n => Number.isInteger(n) && n >= 0 && n < 6) ? pads : [...defaultPads];
   return profile;
 }
 
@@ -79,7 +106,7 @@ function purchase(profile, id) {
 }
 
 function runPoints(run) {
-  return run.cleared * 10 + run.diverted * 5 + run.strikes * 10;
+  return run.cleared * 10 + run.diverted * 5 + run.strikes * 10 + (run.destroyed || 0) * 8;
 }
 
 function resupply(run) {

@@ -6,6 +6,48 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const vm = require('node:vm');
 
+test('defense placements survive reload and missiles respect player rescues', () => {
+  const context = vm.createContext({ assert, locked: null, C: {}, css: () => '',
+    sfxWhoosh() {}, sfxBoom() {}, pick: list => list[0] });
+  for (const file of ['physics.js', 'progression.js', 'game.js']) {
+    vm.runInContext(readFileSync(join(__dirname, '..', file), 'utf8'), context);
+  }
+  vm.runInContext(`
+    const account = readProgress(null);
+    bankPoints(account, 190);
+    purchase(account, 'turret');
+    purchase(account, 'missile');
+    purchase(account, 'missile');
+    assert.equal(moveDefense(account, 0, 3), true);
+    assert.equal(moveDefense(account, 1, 0), false);
+    const saved = readProgress(JSON.stringify(account));
+    assert.equal(saved.points, 0);
+    assert.equal(saved.lifetime, 190);
+    assert.equal(saved.pads[3], 0);
+    assert.equal(saved.pads[0], 3);
+    defenses = makeDefenses(saved.levels, saved.pads);
+    assert.ok(defenses[0].y > 0 && defenses[1].y < 0);
+    const near = { alive: true, danger: 'red', r: 5, x: 0, y: -150 };
+    const far = { ...near, x: 230 };
+    debris = [near, far];
+    defenses = defenses.filter(d => d.type === 'missile');
+    defenses.forEach(d => d.cooldown = 0);
+    game.destroyed = 0;
+    updateDefenses(DT);
+    assert.equal(new Set(projectiles.map(m => m.target)).size, 2);
+    near.danger = 'green';
+    locked = far;
+    updateDefenses(DT);
+    assert.equal(projectiles.length, 0);
+    assert.ok(near.alive && far.alive);
+    locked = null;
+    defenses[0].cooldown = 0;
+    for (let i = 0; i < 240; i++) updateDefenses(DT);
+    assert.equal(game.destroyed, 1);
+    assert.ok(near.alive && !far.alive);
+  `, context);
+});
+
 // Run the browser scripts together without a renderer. At each wave, place
 // the new rocks into stable circular orbits to isolate the survival loop.
 test('waves continue beyond one minute and keep a bounded active field', () => {

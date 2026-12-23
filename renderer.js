@@ -432,6 +432,32 @@ function drawPrediction(pv) {
   }
 }
 
+function drawDefenses() {
+  for (const d of defenses) {
+    const x = (CX + d.x) / PX, y = (CY + d.y) / PX;
+    const target = nearestThreat(d);
+    const angle = target ? Math.atan2(target.y - d.y, target.x - d.x) : clock * 0.3;
+    const base = d.type === 'turret' ? C.cyan : C.orange;
+    pring(x, y, 7, base, 0.55, 2);
+    pset(x - 2, y - 2, [30, 35, 75]);
+    pset(x - 1, y - 1, base);
+    const len = d.type === 'turret' ? 8 : 6;
+    pline(x, y, x + Math.cos(angle) * len, y + Math.sin(angle) * len, base, 0.95);
+    if (d.type === 'missile') {
+      pset(x - 1, y + 2, C.yellow);
+      pset(x + 1, y + 2, C.yellow);
+    }
+  }
+  for (const m of projectiles) {
+    const x = (CX + m.x) / PX, y = (CY + m.y) / PX;
+    const target = m.target;
+    const angle = target ? Math.atan2(target.y - m.y, target.x - m.x) : 0;
+    pset(x, y, C.white);
+    pset(x - Math.cos(angle) * 2, y - Math.sin(angle) * 2, C.orange);
+    pset(x - Math.cos(angle) * 3, y - Math.sin(angle) * 3, C.yellow, 0.8);
+  }
+}
+
 // ---------- satellite, particles, fx ----------
 const SAT_SPR = [
   '..........k..........',
@@ -445,10 +471,20 @@ const SAT_SPR = [
   'BbbBbbB.SSSSS.BbbBbbB',
   'ddddddd.......ddddddd',
 ];
-const SAT_COL = { d: [170, 180, 200], b: [33, 53, 160], B: [92, 150, 245], o: C.amber, s: C.white, S: [120, 130, 160] };
+// Planet unlocks also unlock a matching satellite livery. The craft keeps the
+// same silhouette and controls; only its palette changes between worlds.
+const SAT_SKINS = {
+  Earth:   { d: [170, 180, 200], b: [33, 53, 160], B: [92, 150, 245], o: C.amber, s: C.white, S: [120, 130, 160] },
+  Mars:    { d: [215, 126, 91],  b: [119, 39, 44],  B: [239, 91, 55],  o: [255, 205, 105], s: [255, 242, 211], S: [145, 67, 63] },
+  Venus:   { d: [203, 159, 77],  b: [113, 67, 25],  B: [241, 164, 51],  o: [255, 235, 130], s: [255, 252, 215], S: [157, 105, 46] },
+  Jupiter: { d: [198, 143, 124], b: [74, 47, 113],  B: [159, 92, 172],  o: [255, 184, 90], s: [255, 236, 214], S: [130, 84, 133] },
+  Saturn:  { d: [220, 198, 154], b: [70, 77, 133],  B: [150, 185, 222], o: [255, 215, 118], s: [255, 252, 227], S: [138, 151, 181] },
+  Neptune: { d: [144, 194, 221], b: [26, 38, 126],  B: [50, 123, 221],  o: [255, 137, 110], s: [224, 250, 255], S: [83, 117, 183] },
+};
 function drawSatellite() {
   const s = satellite;
   if (!s) return;
+  const skin = SAT_SKINS[s.skin] || SAT_SKINS.Earth;
   const cx = Math.round(s.x / PX), cy = Math.round(s.y / PX);
   if (s.flame > 0) {
     const f = s.flame / 0.4, len = Math.round(3 + 7 * f), ca = Math.cos(s.flameAng), sa = Math.sin(s.flameAng);
@@ -460,7 +496,7 @@ function drawSatellite() {
   for (let j = 0; j < SAT_SPR.length; j++) for (let i = 0; i < SAT_SPR[j].length; i++) {
     const ch = SAT_SPR[j][i];
     if (ch === '.') continue;
-    const col = ch === 'k' ? (Math.floor(clock * 3) & 1 ? C.white : null) : SAT_COL[ch];
+    const col = ch === 'k' ? (Math.floor(clock * 3) & 1 ? skin.s : null) : skin[ch];
     if (col) pset(cx - 10 + i, cy - 6 + j, col);
   }
 }
@@ -517,6 +553,7 @@ function render() {
   drawPlanet(game.planet);
   for (const d of debris) drawTrail(d);
   drawSatellite();
+  drawDefenses();
   for (const d of debris) drawDebris(d);
   drawPrediction(dragPreview);
   drawParticles();

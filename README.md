@@ -30,11 +30,11 @@ Choose **Planets** on the title screen or the progress panel after a run to see 
 | Saturn | 850 |
 | Neptune | 1,300 |
 
-Unlocks happen automatically when a run ends. Your lifetime total counts every point you bank, including points you later spend. Older saves recover this total from your unspent balance plus the original cost of each upgrade level you own.
+Unlocks happen automatically when a run ends. Your lifetime total counts every point you bank, including points you later spend. Older saves recover this total from your unspent balance plus the original cost of each upgrade level you own. Each unlocked planet also gives the orbiting satellite a matching visual skin.
 
 ## Points and upgrades
 
-Earn 10 points per wave cleared, 5 per threat you turn into a miss, and 10 extra when a player-driven collision deflects a threat. Each rock pays each reward at most once. Spending points leaves the high score intact. Choose **Best score** to see your top five runs.
+Earn 10 points per wave cleared, 5 per threat you turn into a miss, 10 extra when a player-driven collision deflects a threat, and 8 for an auto-defense missile kill. Each rock pays each reward at most once. Spending points leaves the high score intact. Choose **Best score** to see your top five runs.
 
 Open **Shop** on the title screen or after a run. Purchases equip automatically. Points and upgrades are saved on this device in the current browser for this site. Clearing site data resets them.
 
@@ -44,8 +44,12 @@ Open **Shop** on the title screen or after a run. Purchases equip automatically.
 | Shockwave | Press **2** or tap **Pulse** to push all threats outward | 45 / 90 / 150 |
 | Fuel scoop | Recover 8 extra fuel per level after each wave | 20 / 45 / 80 |
 | Hull armor | Reduce impact damage by 10% per level | 30 / 60 / 110 |
+| Orbit turret | Placed around the planet and automatically nudges the nearest threat on a cooldown | 35 / 75 / 125 |
+| Missile bay | Placed around the planet and launches seeking missiles that destroy threats | 50 / 105 / 175 |
 
-Each weapon starts with one charge per purchased level and regains one charge every three cleared waves, up to its capacity. Weapon shots cost no fuel. They change velocity, so gravity and asteroid collisions continue to affect the result.
+The cannon and shockwave each start with one charge per purchased level and regain one charge every three cleared waves, up to their capacity. Manual weapon shots cost no fuel. They change velocity, so gravity and asteroid collisions continue to affect the result.
+
+Each turret or missile bay you buy occupies one of six orbital pads. Choose **Shop → Defense positions** to move a unit or swap two units before your next run. Each defense tracks the closest threat within its own range. Turrets nudge asteroids sideways. Missile bays fire at separate targets and break off when a rock becomes safe or you grab it to aim.
 
 ## Deploy on Vercel
 

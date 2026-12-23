@@ -84,6 +84,12 @@ function saveProfile() {
   catch { persistent = false; }
 }
 function refreshShop(message) {
+  $('placements').hidden = !(profile.levels.turret || profile.levels.missile);
+  for (const select of $('padControls').querySelectorAll('select')) {
+    const unit = Number(select.dataset.unit);
+    select.parentElement.hidden = unit % 3 >= profile.levels[unit < 3 ? 'turret' : 'missile'];
+    select.value = profile.pads[unit];
+  }
   $('balance').textContent = profile.points + ' PTS AVAILABLE';
   $('wallet').textContent = profile.points + ' pts';
   for (const [id, item] of Object.entries(equipment)) {
@@ -97,6 +103,32 @@ function refreshShop(message) {
   }
   $('shopMessage').textContent = persistent ? message : 'Storage unavailable. Progress lasts until you close or reload this page.';
 }
+for (let unit = 0; unit < 6; unit++) {
+  const label = document.createElement('label');
+  label.textContent = (unit < 3 ? 'Turret ' : 'Missile bay ') + (unit % 3 + 1);
+  const select = document.createElement('select');
+  select.setAttribute('aria-label', label.textContent);
+  select.dataset.unit = unit;
+  for (let pad = 0; pad < 6; pad++) select.add(new Option('', pad));
+  select.onchange = () => {
+    if (persistent) profile = loadProfile();
+    if (!moveDefense(profile, unit, Number(select.value))) return refreshShop('Loadout updated.');
+    saveProfile();
+    refreshShop('Defense positions equipped for your next run.');
+  };
+  label.append(select);
+  $('padControls').append(label);
+}
+function labelPads() {
+  const directions = innerWidth < innerHeight
+    ? ['Right', 'Lower right', 'Lower left', 'Left', 'Upper left', 'Upper right']
+    : ['Top', 'Upper right', 'Lower right', 'Bottom', 'Lower left', 'Upper left'];
+  for (const select of $('padControls').querySelectorAll('select')) {
+    for (const option of select.options) option.textContent = directions[option.value];
+  }
+}
+labelPads();
+window.addEventListener('resize', labelPads);
 for (const [id, item] of Object.entries(equipment)) {
   const row = document.createElement('div');
   row.className = 'upgrade';
@@ -114,7 +146,7 @@ for (const [id, item] of Object.entries(equipment)) {
 }
 function openShop() {
   if (persistent) profile = loadProfile();
-  refreshShop('Permanent upgrades equip automatically. Weapons regain one charge every three waves.');
+  refreshShop('Arc and Pulse recover one charge every three waves. Placed defenses fire automatically.');
   showPanel('store', 'Upgrade shop', 'Start game', startGame);
 }
 $('shop').onclick = $('reportShop').onclick = openShop;
@@ -226,15 +258,17 @@ function begin(practice) {
   debris = practice ? practicePair() : [];
   particles = [];
   fx = [];
-  satellite = makeSatellite();
   if (persistent) profile = loadProfile();
+  satellite = makeSatellite(profile.planet);
   const levels = practice ? readProgress(null).levels : { ...profile.levels };
   Object.assign(game, {
     state: 'play', practice, planet: profile.planet, t: 0, hull: HULL_MAX, fuel: FUEL_MAX,
     levels, ammo: { cannon: levels.cannon, pulse: levels.pulse },
-    diverted: 0, strikes: 0, wave: 0, cleared: 0, waveFlash: 0, breakLeft: null,
+    diverted: 0, destroyed: 0, strikes: 0, wave: 0, cleared: 0, waveFlash: 0, breakLeft: null,
     timeScale: 1, shake: 0, flash: 0, acc: 0, _emberT: 0,
   });
+  defenses = practice ? [] : makeDefenses(levels, profile.pads);
+  projectiles = [];
   $('mission').setAttribute('aria-label', 'Defend ' + game.planet);
   resize();
   if (!practice) spawnWave(0);
@@ -265,6 +299,7 @@ function endGame() {
   $('cleared').textContent = game.cleared;
   $('diverted').textContent = game.diverted;
   $('deflects').textContent = game.strikes;
+  $('destroyed').textContent = game.destroyed;
   $('banked').textContent = profile.points + ' PTS';
   showPanel('report', game.hull <= 0 ? game.planet + ' lost' : 'Run complete', 'Play again', startGame);
   if (unlocked.length) sfxWin();
@@ -381,6 +416,7 @@ canvas.onpointerup = e => {
   aim(e);
   if (dragDV.cost) {
     nudge(locked, dragDV);
+    locked.danger = classify(locked, locked.vx, locked.vy);
     game.fuel = Math.max(0, game.fuel - dragDV.cost);
     satellite.flame = 0.4;
     satellite.flameAng = Math.atan2(-dragDV.y, -dragDV.x);

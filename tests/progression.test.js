@@ -104,3 +104,14 @@ test('weapons target live threats and respect the original speed change limit', 
   }
   assert.deepEqual(weaponShots('pulse', [safe, dead]), []);
 });
+
+test('placed defense upgrades are purchasable and auto-defense kills earn points', () => {
+  const account = readProgress(null);
+  account.points = 85;
+  assert.equal(purchase(account, 'turret'), true);
+  assert.equal(purchase(account, 'missile'), true);
+  assert.equal(account.points, 0);
+  assert.equal(account.levels.turret, 1);
+  assert.equal(account.levels.missile, 1);
+  assert.equal(runPoints({ cleared: 0, diverted: 0, strikes: 0, destroyed: 2 }), 16);
+});
